@@ -1,0 +1,3 @@
+class ClientDiscountRx {
+  // Rx subjects
+}

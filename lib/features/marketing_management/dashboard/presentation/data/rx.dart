@@ -1,0 +1,3 @@
+class DashboardRx {
+  // Rx subjects
+}

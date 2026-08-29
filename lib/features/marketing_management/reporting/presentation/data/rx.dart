@@ -1,0 +1,3 @@
+class ReportingRx {
+  // Rx subjects
+}

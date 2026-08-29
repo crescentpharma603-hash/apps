@@ -1,0 +1,476 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../../../../provider/marketing_provider.dart';
+import '../../../../networks/api_acess.dart';
+import '../presentation/model/report_models.dart';
+import '../../pos/presentation/pos_screen.dart';
+import '../../pos/presentation/drafts_screen.dart';
+import '../../tracking/presentation/gps_tracking_screen.dart';
+import '../../booking/presentation/product_booking_screen.dart';
+import '../../distribution/presentation/sample_distribution_screen.dart';
+import '../../closing/presentation/monthly_closing_screen.dart';
+import '../../attendance/presentation/attendance_screen.dart';
+import '../../target_tracking/presentation/target_tracking_screen.dart';
+
+class MarketingDashboardScreen extends StatefulWidget {
+  const MarketingDashboardScreen({super.key});
+
+  @override
+  State<MarketingDashboardScreen> createState() =>
+      _MarketingDashboardScreenState();
+}
+
+class _MarketingDashboardScreenState extends State<MarketingDashboardScreen> {
+  @override
+  void initState() {
+    super.initState();
+    // Fetch live sales data from the API when dashboard loads
+    getLiveSalesRx.fetchSalesAndCommission();
+  }
+
+  Future<bool> _showExitConfirmation() async {
+    return await showDialog(
+          context: context,
+          builder: (context) => AlertDialog(
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
+            title: const Text(
+              'Exit App',
+              style: TextStyle(fontWeight: FontWeight.bold),
+            ),
+            content: const Text(
+              'Are you sure you want to exit the application?',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(false),
+                child: Text(
+                  'No',
+                  style: TextStyle(color: Colors.grey.shade700),
+                ),
+              ),
+              ElevatedButton(
+                onPressed: () => Navigator.of(context).pop(true),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.redAccent,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
+                child: const Text(
+                  'Yes, Exit',
+                  style: TextStyle(color: Colors.white),
+                ),
+              ),
+            ],
+          ),
+        ) ??
+        false;
+  }
+
+  Widget _buildDashboardCard({
+    required BuildContext context,
+    required String title,
+    required IconData icon,
+    required Color color,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          boxShadow: [
+            BoxShadow(
+              color: color.withValues(alpha: 0.15),
+              blurRadius: 10,
+              offset: const Offset(0, 4),
+            ),
+          ],
+          border: Border.all(color: color.withValues(alpha: 0.3), width: 1),
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            CircleAvatar(
+              radius: 30,
+              backgroundColor: color.withValues(alpha: 0.1),
+              child: Icon(icon, size: 30, color: color),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDrawer(BuildContext context) {
+    return Drawer(
+      child: ListView(
+        padding: EdgeInsets.zero,
+        children: [
+          DrawerHeader(
+            decoration: BoxDecoration(
+              color: Theme.of(context).primaryColor,
+            ),
+            child: const Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                CircleAvatar(
+                  radius: 30,
+                  backgroundColor: Colors.white,
+                  child: Icon(Icons.person, size: 40, color: Colors.blueGrey),
+                ),
+                SizedBox(height: 10),
+                Text(
+                  'Crescent Pharma',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.dashboard, color: Colors.blue),
+            title: const Text('Dashboard'),
+            onTap: () => Navigator.pop(context),
+          ),
+          ListTile(
+            leading: const Icon(Icons.point_of_sale, color: Colors.blue),
+            title: const Text('POS & Billing'),
+            onTap: () {
+              Navigator.pop(context);
+              Navigator.push(context, MaterialPageRoute(builder: (_) => const PosScreen()));
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.drafts, color: Colors.orange),
+            title: const Text('Bill Drafts'),
+            onTap: () {
+              Navigator.pop(context);
+              Navigator.push(context, MaterialPageRoute(builder: (_) => const DraftsScreen()));
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.location_on, color: Colors.red),
+            title: const Text('GPS Tracking'),
+            onTap: () {
+              Navigator.pop(context);
+              Navigator.push(context, MaterialPageRoute(builder: (_) => const GpsTrackingScreen()));
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.local_shipping, color: Colors.teal),
+            title: const Text('Product Booking'),
+            onTap: () {
+              Navigator.pop(context);
+              Navigator.push(context, MaterialPageRoute(builder: (_) => const ProductBookingScreen()));
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.card_giftcard, color: Colors.purple),
+            title: const Text('Sample Distribution'),
+            onTap: () {
+              Navigator.pop(context);
+              Navigator.push(context, MaterialPageRoute(builder: (_) => const SampleDistributionScreen()));
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.assessment, color: Colors.green),
+            title: const Text('Monthly Closing'),
+            onTap: () {
+              Navigator.pop(context);
+              Navigator.push(context, MaterialPageRoute(builder: (_) => const MonthlyClosingScreen()));
+            },
+          ),
+          const Divider(),
+          ListTile(
+            leading: const Icon(Icons.fingerprint, color: Colors.grey),
+            title: const Text('Attendance'),
+            onTap: () {
+              Navigator.pop(context);
+              Navigator.push(context, MaterialPageRoute(builder: (_) => const AttendanceScreen()));
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.track_changes, color: Colors.grey),
+            title: const Text('Targets'),
+            onTap: () {
+              Navigator.pop(context);
+              Navigator.push(context, MaterialPageRoute(builder: (_) => const TargetTrackingScreen()));
+            },
+          ),
+          const Divider(),
+          ListTile(
+            leading: const Icon(Icons.logout, color: Colors.redAccent),
+            title: const Text('Logout'),
+            onTap: () {
+              // Same behavior as logging out from profile or closing app
+              Navigator.pop(context);
+              Navigator.pushNamedAndRemoveUntil(context, '/login', (route) => false);
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return WillPopScope(
+      onWillPop: _showExitConfirmation,
+      child: Scaffold(
+        backgroundColor: Colors.grey[50],
+        drawer: _buildDrawer(context),
+        appBar: AppBar(
+          title: const Text('Marketing Dashboard'),
+          centerTitle: true,
+          elevation: 0,
+          backgroundColor: Theme.of(context).primaryColor,
+          foregroundColor: Colors.white,
+          actions: [
+            IconButton(
+              icon: const Icon(Icons.account_circle, size: 28),
+              tooltip: 'My Profile',
+              onPressed: () => Navigator.pushNamed(context, '/profile'),
+            ),
+          ],
+        ),
+        body: Consumer<MarketingProvider>(
+          builder: (context, provider, child) {
+            final fallbackSeller = provider.currentSeller;
+
+            return CustomScrollView(
+              slivers: [
+                SliverToBoxAdapter(
+                  child: Container(
+                    padding: const EdgeInsets.all(20),
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).primaryColor,
+                      borderRadius: const BorderRadius.only(
+                        bottomLeft: Radius.circular(30),
+                        bottomRight: Radius.circular(30),
+                      ),
+                    ),
+                    child: StreamBuilder<LiveSalesCommissionModel>(
+                      stream: getLiveSalesRx.getSalesData,
+                      builder: (context, snapshot) {
+                        final data = snapshot.data;
+                        final totalSales = double.tryParse(data?.totalAchievedRevenue ?? '') ?? fallbackSeller.totalSales;
+                        final commission = double.tryParse(data?.totalEarnedCommission ?? '') ?? fallbackSeller.commissionEarned;
+                        final mpoName = data?.employeeName ?? fallbackSeller.name;
+                        final mpoId = data?.employeeId ?? fallbackSeller.id;
+
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                const CircleAvatar(
+                                  radius: 30,
+                                  backgroundColor: Colors.white,
+                                  child: Icon(
+                                    Icons.person,
+                                    size: 40,
+                                    color: Colors.blueGrey,
+                                  ),
+                                ),
+                                const SizedBox(width: 15),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'Welcome, $mpoName',
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 22,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                      Text(
+                                        'Seller ID: $mpoId',
+                                        style: TextStyle(
+                                          color: Colors.white.withValues(
+                                            alpha: 0.8,
+                                          ),
+                                          fontSize: 14,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 25),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                _buildStatItem(
+                                  'Total Sales',
+                                  '\$${totalSales.toStringAsFixed(2)}',
+                                ),
+                                _buildStatItem(
+                                  'Commission',
+                                  '\$${commission.toStringAsFixed(2)}',
+                                ),
+                              ],
+                            ),
+                          ],
+                        );
+                      }
+                    ),
+                  ),
+                ),
+                SliverPadding(
+                  padding: const EdgeInsets.all(20),
+                  sliver: SliverGrid(
+                    gridDelegate:
+                        const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 2,
+                          crossAxisSpacing: 15,
+                          mainAxisSpacing: 15,
+                          childAspectRatio: 0.9,
+                        ),
+                    delegate: SliverChildListDelegate([
+                      _buildDashboardCard(
+                        context: context,
+                        title: 'POS & Billing',
+                        icon: Icons.point_of_sale,
+                        color: Colors.blue,
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => const PosScreen()),
+                        ),
+                      ),
+                      _buildDashboardCard(
+                        context: context,
+                        title: 'Bill Drafts',
+                        icon: Icons.drafts,
+                        color: Colors.orange,
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const DraftsScreen(),
+                          ),
+                        ),
+                      ),
+                      _buildDashboardCard(
+                        context: context,
+                        title: 'GPS Tracking',
+                        icon: Icons.location_on,
+                        color: Colors.red,
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const GpsTrackingScreen(),
+                          ),
+                        ),
+                      ),
+                      _buildDashboardCard(
+                        context: context,
+                        title: 'Product Booking',
+                        icon: Icons.local_shipping,
+                        color: Colors.teal,
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const ProductBookingScreen(),
+                          ),
+                        ),
+                      ),
+                      _buildDashboardCard(
+                        context: context,
+                        title: 'Sample Distribution',
+                        icon: Icons.card_giftcard,
+                        color: Colors.purple,
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const SampleDistributionScreen(),
+                          ),
+                        ),
+                      ),
+                      _buildDashboardCard(
+                        context: context,
+                        title: 'Monthly Closing',
+                        icon: Icons.assessment,
+                        color: Colors.green,
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const MonthlyClosingScreen(),
+                          ),
+                        ),
+                      ),
+                      _buildDashboardCard(
+                        context: context,
+                        title: 'Attendance (Legacy)',
+                        icon: Icons.fingerprint,
+                        color: Colors.grey,
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const AttendanceScreen(),
+                          ),
+                        ),
+                      ),
+                      _buildDashboardCard(
+                        context: context,
+                        title: 'Targets (Legacy)',
+                        icon: Icons.track_changes,
+                        color: Colors.grey,
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const TargetTrackingScreen(),
+                          ),
+                        ),
+                      ),
+                    ]),
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStatItem(String title, String value) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          style: TextStyle(
+            color: Colors.white.withValues(alpha: 0.8),
+            fontSize: 14,
+          ),
+        ),
+        const SizedBox(height: 5),
+        Text(
+          value,
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 20,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+      ],
+    );
+  }
+}

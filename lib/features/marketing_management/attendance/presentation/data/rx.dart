@@ -1,0 +1,3 @@
+class AttendanceRx {
+  // Rx subjects
+}

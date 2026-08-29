@@ -1,0 +1,97 @@
+import 'package:dio/dio.dart';
+import 'package:rxdart/rxdart.dart';
+import '../../../../../networks/dio/dio.dart';
+import '../../../../../networks/endpoints.dart';
+import '../../../../../networks/rx_base.dart';
+import '../presentation/model/pos_models.dart';
+
+class GetCustomersRx extends RxResponseInt<List<CustomerModel>> {
+  GetCustomersRx({required super.empty, required super.dataFetcher});
+
+  ValueStream<List<CustomerModel>> get getCustomersData => dataFetcher.stream;
+
+  Future<void> fetchCustomers({String? searchQuery}) async {
+    try {
+      String path = Endpoints.searchCustomers();
+      if (searchQuery != null && searchQuery.isNotEmpty) {
+        path += "?search=$searchQuery";
+      }
+      Response response = await getHttp(path);
+      if (response.statusCode == 200) {
+        final List<dynamic> results = response.data['results'] ?? [];
+        final parsed = results.map((e) => CustomerModel.fromJson(e)).toList();
+        handleSuccessWithReturn(parsed);
+      } else {
+        handleErrorWithReturn('Failed to fetch customers');
+      }
+    } catch (e) {
+      handleErrorWithReturn(e);
+    }
+  }
+}
+
+class PostCustomerRx extends RxResponseInt<CustomerModel> {
+  PostCustomerRx({required super.empty, required super.dataFetcher});
+
+  ValueStream<CustomerModel> get getCustomer => dataFetcher.stream;
+
+  Future<void> addCustomer(Map<String, dynamic> data) async {
+    try {
+      Response response = await postHttp(Endpoints.addPharmacy(), data);
+      if (response.statusCode == 201) {
+        final parsed = CustomerModel.fromJson(response.data);
+        handleSuccessWithReturn(parsed);
+      } else {
+        handleErrorWithReturn('Failed to add customer');
+      }
+    } catch (e) {
+      handleErrorWithReturn(e);
+    }
+  }
+}
+
+class GetProductsRx extends RxResponseInt<List<ProductModel>> {
+  GetProductsRx({required super.empty, required super.dataFetcher});
+
+  ValueStream<List<ProductModel>> get getProductsData => dataFetcher.stream;
+
+  Future<void> fetchProducts({String? searchQuery}) async {
+    try {
+      String path = Endpoints.listProducts();
+      if (searchQuery != null && searchQuery.isNotEmpty) {
+        path += "?search=$searchQuery";
+      }
+      Response response = await getHttp(path);
+      if (response.statusCode == 200) {
+        final List<dynamic> results = response.data['results'] ?? [];
+        final parsed = results.map((e) => ProductModel.fromJson(e)).toList();
+        handleSuccessWithReturn(parsed);
+      } else {
+        handleErrorWithReturn('Failed to fetch products');
+      }
+    } catch (e) {
+      handleErrorWithReturn(e);
+    }
+  }
+}
+
+class GetWarehousesRx extends RxResponseInt<List<WarehouseModel>> {
+  GetWarehousesRx({required super.empty, required super.dataFetcher});
+
+  ValueStream<List<WarehouseModel>> get getWarehousesData => dataFetcher.stream;
+
+  Future<void> fetchWarehouses() async {
+    try {
+      Response response = await getHttp(Endpoints.listWarehouses());
+      if (response.statusCode == 200) {
+        final List<dynamic> results = response.data ?? [];
+        final parsed = results.map((e) => WarehouseModel.fromJson(e)).toList();
+        handleSuccessWithReturn(parsed);
+      } else {
+        handleErrorWithReturn('Failed to fetch warehouses');
+      }
+    } catch (e) {
+      handleErrorWithReturn(e);
+    }
+  }
+}
