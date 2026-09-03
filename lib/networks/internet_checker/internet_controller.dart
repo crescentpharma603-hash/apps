@@ -1,10 +1,12 @@
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'internet_connection_popup.dart';
 
 class InternetController extends GetxController {
   final Connectivity connectivity = Connectivity();
+  bool _isConnected = true;
+
+  bool get isConnected => _isConnected;
 
   @override
   void onInit() {
@@ -19,27 +21,49 @@ class InternetController extends GetxController {
     });
   }
 
-  void internetStatus(ConnectivityResult result) {
-    if (result == ConnectivityResult.none) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!Get.isSnackbarOpen) {
-          internetConnectionPopup(Get.context!, retryConnection);
-        }
-      });
+  void internetStatus(ConnectivityResult result) async {
+    final hasInternet = result != ConnectivityResult.none;
+    _isConnected = hasInternet;
+
+    if (!hasInternet) {
+      _showNoInternetBanner();
     } else {
-      if (Get.isSnackbarOpen) {
-        Get.closeCurrentSnackbar();
-      }
+      _hideNoInternetBanner();
     }
   }
 
-  void retryConnection() {
-    connectivity.checkConnectivity().then((resultList) {
-      if (resultList.isNotEmpty) {
-        internetStatus(resultList.first);
-      } else {
-        internetStatus(ConnectivityResult.none);
-      }
-    });
+  void _showNoInternetBanner() {
+    if (!Get.isSnackbarOpen) {
+      Get.showSnackbar(
+        GetSnackBar(
+          title: 'No Internet Connection',
+          message: 'Please check your connection and try again.',
+          backgroundColor: Colors.red,
+          duration: const Duration(days: 1),
+          isDismissible: false,
+          snackPosition: SnackPosition.TOP,
+          margin: EdgeInsets.zero,
+          borderRadius: 0,
+        ),
+      );
+    }
+  }
+
+  void _hideNoInternetBanner() {
+    if (Get.isSnackbarOpen) {
+      Get.closeCurrentSnackbar();
+    }
+  }
+
+  Future<bool> checkConnectivity() async {
+    final result = await connectivity.checkConnectivity();
+    final hasInternet = result.any((r) => r != ConnectivityResult.none);
+    _isConnected = hasInternet;
+    if (!hasInternet) {
+      _showNoInternetBanner();
+    } else {
+      _hideNoInternetBanner();
+    }
+    return hasInternet;
   }
 }

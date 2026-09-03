@@ -4,6 +4,8 @@ import '/helpers/di.dart';
 import '../../constants/app_constants.dart';
 import '../endpoints.dart';
 import 'log.dart';
+import 'token_interceptor.dart';
+import 'internet_interceptor.dart';
 
 final class DioSingleton {
   static final DioSingleton _singleton = DioSingleton._internal();
@@ -30,7 +32,10 @@ final class DioSingleton {
           NetworkConstants.ACCEPT_LANGUAGE: appData.read(kKeyCountryCode) ?? "pt",
           NetworkConstants.APP_KEY: NetworkConstants.APP_KEY_VALUE,
         });
-    _dio = Dio(options)..interceptors.add(Logger());
+    _dio = Dio(options)
+      ..interceptors.add(Logger())
+      ..interceptors.add(TokenInterceptor())
+      ..interceptors.add(InternetInterceptor());
   }
 
   void update(String auth) {
@@ -49,7 +54,10 @@ final class DioSingleton {
       connectTimeout: const Duration(milliseconds: 100000),
       receiveTimeout: const Duration(milliseconds: 100000),
     );
-    _dio = Dio(options)..interceptors.add(Logger());
+    _dio = Dio(options)
+      ..interceptors.add(Logger())
+      ..interceptors.add(TokenInterceptor())
+      ..interceptors.add(InternetInterceptor());
   }
 
   void updateLanguage(String countryCode) {
@@ -68,7 +76,10 @@ final class DioSingleton {
       connectTimeout: const Duration(milliseconds: 100000),
       receiveTimeout: const Duration(milliseconds: 100000),
     );
-    _dio = Dio(options)..interceptors.add(Logger());
+    _dio = Dio(options)
+      ..interceptors.add(Logger())
+      ..interceptors.add(TokenInterceptor())
+      ..interceptors.add(InternetInterceptor());
   }
 }
 

@@ -12,7 +12,11 @@ import '../features/marketing_management/distribution/data/rx.dart';
 import '../features/marketing_management/distribution/presentation/model/distribution_models.dart';
 import '../features/marketing_management/attendance/data/rx.dart';
 import '../features/marketing_management/attendance/presentation/model/attendance_models.dart';
+import '../features/marketing_management/target_tracking/presentation/data/rx.dart';
 import '../features/marketing_management/tracking/data/rx.dart';
+import '../features/marketing_management/reporting/presentation/data/rx.dart';
+import '../features/marketing_management/reporting/presentation/model/reporting_model.dart';
+import '../features/profile/data/rx.dart';
 import 'package:rxdart/rxdart.dart';
 
 PostLoginRx postLoginRx = PostLoginRx(
@@ -23,6 +27,16 @@ PostLoginRx postLoginRx = PostLoginRx(
 GetProfileRx getProfileRx = GetProfileRx(
   empty: UserModel(),
   dataFetcher: BehaviorSubject<UserModel>(),
+);
+
+PatchProfileRx patchProfileRx = PatchProfileRx(
+  empty: UserModel(),
+  dataFetcher: BehaviorSubject<UserModel>(),
+);
+
+PostChangePasswordRx postChangePasswordRx = PostChangePasswordRx(
+  empty: null,
+  dataFetcher: BehaviorSubject<dynamic>(),
 );
 
 GetLiveSalesRx getLiveSalesRx = GetLiveSalesRx(
@@ -70,6 +84,21 @@ PostOrderRx postOrderRx = PostOrderRx(
   dataFetcher: BehaviorSubject<OrderModel>(),
 );
 
+GetOrdersCountRx getOrdersCountRx = GetOrdersCountRx(
+  empty: 0,
+  dataFetcher: BehaviorSubject<int>(),
+);
+
+GetSamplesCountRx getSamplesCountRx = GetSamplesCountRx(
+  empty: 0,
+  dataFetcher: BehaviorSubject<int>(),
+);
+
+GetBookingsCountRx getBookingsCountRx = GetBookingsCountRx(
+  empty: 0,
+  dataFetcher: BehaviorSubject<int>(),
+);
+
 GetDoctorsRx getDoctorsRx = GetDoctorsRx(
   empty: [],
   dataFetcher: BehaviorSubject<List<DoctorModel>>(),
@@ -100,6 +129,21 @@ PostCheckOutRx postCheckOutRx = PostCheckOutRx(
   dataFetcher: BehaviorSubject<dynamic>(),
 );
 
+GetTodayAttendanceRx getTodayAttendanceRx = GetTodayAttendanceRx(
+  empty: TodayAttendanceModel(),
+  dataFetcher: BehaviorSubject<TodayAttendanceModel>(),
+);
+
+GetAttendanceSummaryRx getAttendanceSummaryRx = GetAttendanceSummaryRx(
+  empty: AttendanceSummaryModel(),
+  dataFetcher: BehaviorSubject<AttendanceSummaryModel>(),
+);
+
+GetOfficeLocationsRx getOfficeLocationsRx = GetOfficeLocationsRx(
+  empty: [],
+  dataFetcher: BehaviorSubject<List<OfficeLocationModel>>(),
+);
+
 GetTrackingStatusRx getTrackingStatusRx = GetTrackingStatusRx(
   empty: null,
   dataFetcher: BehaviorSubject<dynamic>(),
@@ -123,4 +167,20 @@ PostBatchSyncRx postBatchSyncRx = PostBatchSyncRx(
 GetRouteHistoryRx getRouteHistoryRx = GetRouteHistoryRx(
   empty: null,
   dataFetcher: BehaviorSubject<dynamic>(),
+);
+
+GetConsolidatedReportRx getConsolidatedReportRx = GetConsolidatedReportRx(
+  empty: ConsolidatedReportModel(),
+  dataFetcher: BehaviorSubject<ConsolidatedReportModel>(),
+);
+
+// Add this at the very bottom of the file
+PostTargetRx postTargetRx = PostTargetRx(
+  empty: null,
+  dataFetcher: BehaviorSubject<dynamic>(),
+);
+
+DeleteOrderRx deleteOrderRx = DeleteOrderRx(
+  empty: false,
+  dataFetcher: BehaviorSubject<bool>(),
 );

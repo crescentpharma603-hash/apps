@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import '../../helpers/di.dart';
+import '../../networks/dio/dio.dart';
+import '../../constants/app_constants.dart';
 import '../../route/app_pages.dart';
 
 class SplashScreen extends StatefulWidget {
@@ -18,7 +21,16 @@ class _SplashScreenState extends State<SplashScreen> {
 
   void _navigateToNext() async {
     await Future.delayed(const Duration(seconds: 2));
-    Get.offAllNamed(Routes.LOGIN);
+
+    final isLoggedIn = appData.read(kKeyIsLoggedIn) ?? false;
+    final accessToken = appData.read(kKeyAccessToken);
+
+    if (isLoggedIn && accessToken != null) {
+      DioSingleton.instance.update(accessToken);
+      Get.offAllNamed(Routes.MARKETING_DASHBOARD);
+    } else {
+      Get.offAllNamed(Routes.LOGIN);
+    }
   }
 
   @override

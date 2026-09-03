@@ -121,15 +121,18 @@ class TargetAchievementModel {
       this.targetsBreakdown});
 
   TargetAchievementModel.fromJson(Map<String, dynamic> json) {
-    assignedTargetsCount = json['assignedTargetsCount'];
-    overallTargetAmount = json['overallTargetAmount'];
-    overallActualSales = json['overallActualSales'];
-    overallAchievementPercentage = json['overallAchievementPercentage'] != null
-        ? (json['overallAchievementPercentage'] as num).toDouble()
-        : null;
-    if (json['targetsBreakdown'] != null) {
+    // ✅ Handle both old and new field names
+    assignedTargetsCount = json['assignedTargetsCount'] ?? json['totalTargetsAssigned'];
+    overallTargetAmount = json['overallTargetAmount'] ?? json['totalTargetRevenue'];
+    overallActualSales = json['overallActualSales'] ?? json['totalAchievedRevenue'];
+    overallAchievementPercentage =
+        (json['overallAchievementPercentage'] as num?)?.toDouble();
+
+    // ✅ Handle both 'targetsBreakdown' and 'targets'
+    final targetsData = json['targetsBreakdown'] ?? json['targets'];
+    if (targetsData != null) {
       targetsBreakdown = <TargetsBreakdown>[];
-      json['targetsBreakdown'].forEach((v) {
+      targetsData.forEach((v) {
         targetsBreakdown!.add(TargetsBreakdown.fromJson(v));
       });
     }

@@ -3,33 +3,43 @@ class CustomerModel {
   String? customerCode;
   String? name;
   String? proprietorName;
-  String? drugLicenseNumber;
+  String? drugLicenseNo;  // ✅ Changed from drugLicenseNumber
   String? phone;
   String? address;
+  String? customerType;  // ✅ Added
+  String? city;          // ✅ Added
   String? currentBalance;
   String? creditLimit;
+  bool? isActive;        // ✅ Added
 
-  CustomerModel(
-      {this.id,
-      this.customerCode,
-      this.name,
-      this.proprietorName,
-      this.drugLicenseNumber,
-      this.phone,
-      this.address,
-      this.currentBalance,
-      this.creditLimit});
+  CustomerModel({
+    this.id,
+    this.customerCode,
+    this.name,
+    this.proprietorName,
+    this.drugLicenseNo,  // ✅ Changed
+    this.phone,
+    this.address,
+    this.customerType,   // ✅ Added
+    this.city,           // ✅ Added
+    this.currentBalance,
+    this.creditLimit,
+    this.isActive,       // ✅ Added
+  });
 
   CustomerModel.fromJson(Map<String, dynamic> json) {
     id = json['id'];
     customerCode = json['customerCode'];
     name = json['name'];
     proprietorName = json['proprietorName'];
-    drugLicenseNumber = json['drugLicenseNumber'];
+    drugLicenseNo = json['drugLicenseNo'];  // ✅ Changed
     phone = json['phone'];
     address = json['address'];
+    customerType = json['customerType'];    // ✅ Added
+    city = json['city'];                    // ✅ Added
     currentBalance = json['currentBalance'];
     creditLimit = json['creditLimit'];
+    isActive = json['isActive'];            // ✅ Added
   }
 
   Map<String, dynamic> toJson() {
@@ -38,13 +48,26 @@ class CustomerModel {
     data['customerCode'] = customerCode;
     data['name'] = name;
     data['proprietorName'] = proprietorName;
-    data['drugLicenseNumber'] = drugLicenseNumber;
+    data['drugLicenseNo'] = drugLicenseNo;  // ✅ Changed
     data['phone'] = phone;
     data['address'] = address;
+    data['customerType'] = customerType;    // ✅ Added
+    data['city'] = city;                    // ✅ Added
     data['currentBalance'] = currentBalance;
     data['creditLimit'] = creditLimit;
+    data['isActive'] = isActive;            // ✅ Added
     return data;
   }
+
+  // ✅ ADD THESE - CRITICAL FOR DROPDOWNS
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is CustomerModel && other.id == id;
+  }
+
+  @override
+  int get hashCode => id.hashCode;
 }
 
 class ProductModel {
@@ -98,7 +121,17 @@ class ProductModel {
     }
     return data;
   }
-}
+
+  @override
+  bool operator ==(Object other) {
+  if (identical(this, other)) return true;
+  return other is ProductModel && other.id == id;
+  }
+
+  @override
+  int get hashCode => id.hashCode;
+  }
+
 
 class ProductCategory {
   int? id;
@@ -117,26 +150,56 @@ class ProductCategory {
     data['name'] = name;
     return data;
   }
-}
+
+  @override
+  bool operator ==(Object other) {
+  if (identical(this, other)) return true;
+  return other is ProductCategory && other.id == id;
+  }
+
+  @override
+  int get hashCode => id.hashCode;
+  }
+
 
 class WarehouseModel {
-  int? id;
-  String? name;
-  String? code;
+  final int? id;
+  final String? name;
+  final String? code;
+  final String? address;
+  final String? contactNumber;
+  final bool? isActive;
+  final int? totalProductsCount;
 
-  WarehouseModel({this.id, this.name, this.code});
+  WarehouseModel({
+    this.id,
+    this.name,
+    this.code,
+    this.address,
+    this.contactNumber,
+    this.isActive,
+    this.totalProductsCount,
+  });
 
-  WarehouseModel.fromJson(Map<String, dynamic> json) {
-    id = json['id'];
-    name = json['name'];
-    code = json['code'];
+  factory WarehouseModel.fromJson(Map<String, dynamic> json) {
+    return WarehouseModel(
+      id: json['id'],
+      name: json['name'],
+      code: json['code'],
+      address: json['address'],
+      contactNumber: json['contactNumber'],
+      isActive: json['isActive'],
+      totalProductsCount: json['totalProductsCount'],
+    );
   }
 
-  Map<String, dynamic> toJson() {
-    final Map<String, dynamic> data = <String, dynamic>{};
-    data['id'] = id;
-    data['name'] = name;
-    data['code'] = code;
-    return data;
+  // ✅ ADD THESE TWO METHODS - CRITICAL FOR DROPDOWNS
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is WarehouseModel && other.id == id;
   }
+
+  @override
+  int get hashCode => id.hashCode;
 }

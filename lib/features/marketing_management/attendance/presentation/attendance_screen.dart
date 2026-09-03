@@ -1,11 +1,15 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:flutter_map/flutter_map.dart' as flutter_map;
 import 'package:latlong2/latlong.dart' as latlong2;
 import 'package:flutter_easyloading/flutter_easyloading.dart';
+import 'package:geolocator/geolocator.dart';
 import '../../../../provider/marketing_provider.dart';
 import '../../../../common_wigdets/app_toast.dart';
 import '../../../../networks/api_acess.dart';
+import './model/attendance_models.dart';
+
 class AttendanceScreen extends StatefulWidget {
   const AttendanceScreen({super.key});
 
@@ -14,10 +18,189 @@ class AttendanceScreen extends StatefulWidget {
 }
 
 class _AttendanceScreenState extends State<AttendanceScreen> {
+  List<OfficeLocationModel> _officeLocations = [];
+  TodayAttendanceModel? _todayAttendance;
+  AttendanceSummaryModel? _monthlySummary;
+  Position? _currentPosition;
+  bool _isWithinGeofence = false;
+  String _locationStatus = 'Fetching location...';
+  final flutter_map.MapController _mapController = flutter_map.MapController();
+  DateTime _selectedMonth = DateTime.now();
+
+  @override
+  void initState() {
+    super.initState();
+    _initializeScreen();
+  }
+
+  Future<void> _initializeScreen() async {
+    await Future.wait([
+      _fetchOfficeLocations(),
+      _fetchTodayAttendance(),
+      _fetchMonthlySummary(),
+      _getCurrentLocation(),
+    ]);
+  }
+
+  Future<Position?> _getCurrentLocation() async {
+    try {
+      bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      if (!serviceEnabled) {
+        setState(() => _locationStatus = 'GPS disabled');
+        return null;
+      }
+
+      LocationPermission permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+        if (permission == LocationPermission.denied) {
+          setState(() => _locationStatus = 'Location permission denied');
+          return null;
+        }
+      }
+      if (permission == LocationPermission.deniedForever) {
+        setState(() => _locationStatus = 'Location permission permanently denied');
+        return null;
+      }
+
+      Position position = await Geolocator.getCurrentPosition(
+        desiredAccuracy: LocationAccuracy.high,
+        timeLimit: const Duration(seconds: 10),
+      );
+
+      setState(() {
+        _currentPosition = position;
+        _locationStatus = 'Location updated';
+      });
+
+      _validateGeofence(position);
+      return position;
+    } on TimeoutException {
+      setState(() => _locationStatus = 'Location timeout');
+    } catch (e) {
+      setState(() => _locationStatus = 'Location error');
+    }
+    return null;
+  }
+
+  void _validateGeofence(Position position) {
+    if (_officeLocations.isEmpty) {
+      setState(() => _isWithinGeofence = true);
+      return;
+    }
+
+    bool within = false;
+    for (var office in _officeLocations) {
+      if (office.latitude != null && office.longitude != null && office.radiusMeters != null) {
+        double distance = Geolocator.distanceBetween(
+          position.latitude,
+          position.longitude,
+          office.latitude!,
+          office.longitude!,
+        );
+        if (distance <= office.radiusMeters!) {
+          within = true;
+          break;
+        }
+      }
+    }
+    setState(() => _isWithinGeofence = within);
+  }
+
+  Future<void> _fetchOfficeLocations() async {
+    await getOfficeLocationsRx.fetchOfficeLocations();
+    getOfficeLocationsRx.getOfficeLocations.listen(
+      (locations) => setState(() => _officeLocations = locations),
+      onError: (_) => setState(() => _officeLocations = []),
+    );
+  }
+
+  Future<void> _fetchTodayAttendance() async {
+    await getTodayAttendanceRx.fetchToday();
+    getTodayAttendanceRx.getTodayAttendance.listen(
+      (attendance) => setState(() => _todayAttendance = attendance),
+      onError: (_) => setState(() => _todayAttendance = null),
+    );
+  }
+
+  Future<void> _fetchMonthlySummary() async {
+    await getAttendanceSummaryRx.fetchSummary(_selectedMonth.month, _selectedMonth.year);
+    getAttendanceSummaryRx.getSummary.listen(
+      (summary) => setState(() => _monthlySummary = summary),
+      onError: (_) => setState(() => _monthlySummary = null),
+    );
+  }
+
+  void _onCheckInCheckOut(MarketingProvider provider) async {
+    if (!_isWithinGeofence) {
+      AppToast.error('You are not within office area');
+      return;
+    }
+
+    Position? position = await _getCurrentLocation();
+    if (position == null) {
+      AppToast.error('Unable to get location. Please try again.');
+      return;
+    }
+
+    try {
+      EasyLoading.show(status: provider.isCheckedIn ? 'Checking out...' : 'Checking in...');
+      if (!provider.isCheckedIn) {
+        int shiftId = provider.selectedShift.contains('Morning') ? 1 : 2;
+
+        final response = await postCheckInRx.checkIn({
+          "latitude": position.latitude,
+          "longitude": position.longitude,
+          "shift": shiftId,
+          "checkInMethod": "GPS",
+          "checkInLocationName": "GPS Location",
+          "notes": "On-time arrival"
+        });
+
+        if (response != null && response.id != null) {
+          provider.setCurrentAttendanceId(response.id!);
+          provider.toggleCheckIn();
+          AppToast.success('Checked In Successfully!');
+        }
+      } else {
+        int activeId = provider.currentAttendanceId ?? 0;
+        if (activeId == 0) {
+          AppToast.error("No active shift found. Please check in first.");
+          return;
+        }
+
+        await postCheckOutRx.checkOut(activeId, {
+          "latitude": position.latitude,
+          "longitude": position.longitude,
+          "checkOutLocationName": "GPS Location",
+          "notes": "End of day"
+        });
+
+        provider.setCurrentAttendanceId(0);
+        provider.toggleCheckIn();
+        AppToast.success('Checked Out Successfully!');
+      }
+    } catch (e) {
+      // Handled by Rx
+    } finally {
+      EasyLoading.dismiss();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final primaryColor = Theme.of(context).primaryColor;
     final provider = context.watch<MarketingProvider>();
+
+    bool isCheckedIn = _todayAttendance?.isCheckedIn ?? provider.isCheckedIn;
+    String statusText = 'Ready to Check-in';
+    if (_todayAttendance?.isCheckedOut ?? false) {
+      statusText = 'Checked Out';
+    } else if (_todayAttendance?.isCheckedIn ?? false) {
+      statusText = 'Checked In';
+    } else if (provider.isCheckedIn) {
+      statusText = 'Checked In';
+    }
 
     return Scaffold(
       backgroundColor: Colors.grey.shade50,
@@ -31,17 +214,26 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
         centerTitle: false,
         foregroundColor: Colors.black87,
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(24.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _buildShiftSelector(primaryColor, provider),
-            const SizedBox(height: 24),
-            _buildGpsStatusCard(primaryColor),
-            const SizedBox(height: 64),
-            _buildFingerprintCheckInButton(primaryColor, provider),
-          ],
+      body: RefreshIndicator(
+        onRefresh: _initializeScreen,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24.0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _buildShiftSelector(primaryColor, provider),
+              const SizedBox(height: 16),
+              _buildGpsStatusCard(primaryColor),
+              const SizedBox(height: 16),
+              _buildTodayStatusCard(primaryColor, isCheckedIn, statusText, provider),
+              const SizedBox(height: 16),
+              _buildMonthlySummaryCard(primaryColor),
+              const SizedBox(height: 32),
+              _buildCheckInButton(primaryColor, provider, isCheckedIn),
+              const SizedBox(height: 32),
+              _buildLocationMap(primaryColor),
+            ],
+          ),
         ),
       ),
     );
@@ -104,6 +296,10 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
   }
 
   Widget _buildGpsStatusCard(Color primaryColor) {
+    Color statusColor = _isWithinGeofence ? Colors.green : Colors.red;
+    String statusLabel = _isWithinGeofence ? 'Within office area' : 'Outside office area';
+    IconData statusIcon = _isWithinGeofence ? Icons.check_circle_rounded : Icons.cancel_rounded;
+
     return Container(
       decoration: BoxDecoration(
         gradient: LinearGradient(
@@ -146,8 +342,67 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Location Verified',
+                Text(
+                  _locationStatus,
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 14,
+                    color: Colors.black87,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  statusLabel,
+                  style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
+                ),
+              ],
+            ),
+          ),
+          Icon(
+            statusIcon,
+            color: statusColor,
+            size: 28,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTodayStatusCard(Color primaryColor, bool isCheckedIn, String statusText, MarketingProvider provider) {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.03),
+            blurRadius: 20,
+            offset: const Offset(0, 10),
+          ),
+        ],
+      ),
+      padding: const EdgeInsets.all(20.0),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: isCheckedIn ? Colors.teal.withValues(alpha: 0.1) : primaryColor.withValues(alpha: 0.1),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              isCheckedIn ? Icons.check_circle : Icons.schedule,
+              color: isCheckedIn ? Colors.teal : primaryColor,
+              size: 28,
+            ),
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  statusText,
                   style: TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 16,
@@ -156,70 +411,136 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Within 50m of office',
+                  _todayAttendance?.checkInTime != null
+                      ? 'In: ${_todayAttendance!.checkInTime}'
+                      : (isCheckedIn ? provider.checkInTime : 'No check-in today'),
                   style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
                 ),
+                if (_todayAttendance?.checkOutTime != null)
+                  Text(
+                    'Out: ${_todayAttendance!.checkOutTime}',
+                    style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
+                  ),
               ],
             ),
-          ),
-          Icon(
-            Icons.check_circle_rounded,
-            color: Colors.green.shade500,
-            size: 28,
           ),
         ],
       ),
     );
   }
 
-  Widget _buildFingerprintCheckInButton(
-    Color primaryColor,
-    MarketingProvider provider,
-  ) {
-    final bool isCheckedIn = provider.isCheckedIn;
-    final Color statusColor = isCheckedIn ? Colors.teal : primaryColor;
+  Widget _buildMonthlySummaryCard(Color primaryColor) {
+    if (_monthlySummary == null) {
+      return Container(
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+        ),
+        padding: const EdgeInsets.all(20.0),
+        child: const Center(child: CircularProgressIndicator(strokeWidth: 2)),
+      );
+    }
 
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.03),
+            blurRadius: 20,
+            offset: const Offset(0, 10),
+          ),
+        ],
+      ),
+      padding: const EdgeInsets.all(20.0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'Monthly Summary',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: Colors.grey.shade600,
+                ),
+              ),
+              TextButton.icon(
+                onPressed: () async {
+                  final picked = await showDatePicker(
+                    context: context,
+                    initialDate: _selectedMonth,
+                    firstDate: DateTime(2020),
+                    lastDate: DateTime(2030),
+                    helpText: 'Select Month',
+                    builder: (context, child) {
+                      return Theme(
+                        data: Theme.of(context).copyWith(
+                          colorScheme: ColorScheme.light(primary: primaryColor),
+                        ),
+                        child: child!,
+                      );
+                    },
+                  );
+                  if (picked != null) {
+                    setState(() => _selectedMonth = picked);
+                    _fetchMonthlySummary();
+                  }
+                },
+                icon: Icon(Icons.calendar_month, size: 18, color: primaryColor),
+                label: Text(
+                  '${_selectedMonth.year}-${_selectedMonth.month.toString().padLeft(2, '0')}',
+                  style: TextStyle(color: primaryColor),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceAround,
+            children: [
+              _buildSummaryItem('Present', _monthlySummary?.presentDays ?? 0, Colors.green),
+              _buildSummaryItem('Late', _monthlySummary?.lateDays ?? 0, Colors.orange),
+              _buildSummaryItem('Absent', _monthlySummary?.absentDays ?? 0, Colors.red),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSummaryItem(String label, int count, Color color) {
+    return Column(
+      children: [
+        Text(
+          '$count',
+          style: TextStyle(
+            fontSize: 24,
+            fontWeight: FontWeight.bold,
+            color: color,
+          ),
+        ),
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 12,
+            color: Colors.grey.shade600,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildCheckInButton(Color primaryColor, MarketingProvider provider, bool isCheckedIn) {
     return Column(
       children: [
         HoldToConfirmButton(
           isComplete: isCheckedIn,
           primaryColor: primaryColor,
-          onConfirm: () async {
-            try {
-              EasyLoading.show(status: provider.isCheckedIn ? 'Checking out...' : 'Checking in...');
-              if (!provider.isCheckedIn) {
-                int shiftId = provider.selectedShift.contains('Morning') ? 1 : 2;
-                // Call Check-In API
-                await postCheckInRx.checkIn({
-                  "latitude": 23.810331,
-                  "longitude": 90.412521,
-                  "shift": shiftId,
-                  "check_in_method": "GPS",
-                  "notes": "On-time arrival"
-                });
-                
-                // Assuming success if no exception thrown
-                provider.toggleCheckIn();
-                AppToast.success('Checked In Successfully!');
-              } else {
-                // Call Check-Out API
-                // Using a dummy attendance ID (1) for now since it's not stored
-                await postCheckOutRx.checkOut(1, {
-                  "latitude": 23.810331,
-                  "longitude": 90.412521,
-                  "check_out_method": "GPS",
-                  "notes": "End of day"
-                });
-                
-                provider.toggleCheckIn();
-                AppToast.success('Checked Out Successfully!');
-              }
-            } catch (e) {
-              // RxResponseInt handleErrorWithReturn already handles EasyLoading.dismiss and AppToast
-            } finally {
-              EasyLoading.dismiss();
-            }
-          },
+          onConfirm: () => _onCheckInCheckOut(provider),
         ),
         const SizedBox(height: 32),
         Text(
@@ -227,13 +548,15 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
           style: TextStyle(
             fontSize: 20,
             fontWeight: FontWeight.bold,
-            color: statusColor,
+            color: isCheckedIn ? Colors.teal : primaryColor,
           ),
         ),
         if (isCheckedIn) ...[
           const SizedBox(height: 8),
           Text(
-            provider.checkInTime,
+            _todayAttendance?.checkInTime != null
+                ? 'Checked in at ${_todayAttendance!.checkInTime}'
+                : provider.checkInTime,
             style: TextStyle(
               fontSize: 15,
               fontWeight: FontWeight.w500,
@@ -241,18 +564,19 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
             ),
           ),
         ],
-        const SizedBox(height: 32),
-        _buildLocationMap(primaryColor),
       ],
     );
   }
 
   Widget _buildLocationMap(Color primaryColor) {
-    // A dummy coordinate for the office/location
-    final officeLocation = const latlong2.LatLng(
-      23.8103,
-      90.4125,
-    ); // Dhaka, Bangladesh coordinates
+    latlong2.LatLng center;
+    if (_currentPosition != null) {
+      center = latlong2.LatLng(_currentPosition!.latitude, _currentPosition!.longitude);
+    } else if (_officeLocations.isNotEmpty && _officeLocations.first.latitude != null) {
+      center = latlong2.LatLng(_officeLocations.first.latitude!, _officeLocations.first.longitude!);
+    } else {
+      center = const latlong2.LatLng(23.8103, 90.4125);
+    }
 
     return Container(
       height: 200,
@@ -274,38 +598,49 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
         child: Stack(
           children: [
             flutter_map.FlutterMap(
+              mapController: _mapController,
               options: flutter_map.MapOptions(
-                initialCenter: officeLocation,
+                initialCenter: center,
                 initialZoom: 15.0,
                 interactionOptions: const flutter_map.InteractionOptions(
-                  flags: flutter_map
-                      .InteractiveFlag
-                      .none, // Make it non-interactive for premium look
+                  flags: flutter_map.InteractiveFlag.none,
                 ),
               ),
               children: [
                 flutter_map.TileLayer(
-                  urlTemplate:
-                      'https://basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png',
+                  urlTemplate: 'https://basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png',
                   userAgentPackageName: 'com.laptopheaven.marketing_apps',
                 ),
                 flutter_map.MarkerLayer(
                   markers: [
-                    flutter_map.Marker(
-                      point: officeLocation,
-                      width: 40,
-                      height: 40,
-                      child: const Icon(
-                        Icons.location_on,
-                        color: Colors.redAccent,
-                        size: 40,
+                    if (_officeLocations.isNotEmpty)
+                      ..._officeLocations.where((o) => o.latitude != null).map((office) {
+                        return flutter_map.Marker(
+                          point: latlong2.LatLng(office.latitude!, office.longitude!),
+                          width: 40,
+                          height: 40,
+                          child: Icon(
+                            Icons.location_on,
+                            color: Colors.redAccent,
+                            size: 40,
+                          ),
+                        );
+                      }),
+                    if (_currentPosition != null)
+                      flutter_map.Marker(
+                        point: latlong2.LatLng(_currentPosition!.latitude, _currentPosition!.longitude),
+                        width: 40,
+                        height: 40,
+                        child: Icon(
+                          Icons.navigation,
+                          color: Colors.blueAccent,
+                          size: 40,
+                        ),
                       ),
-                    ),
                   ],
                 ),
               ],
             ),
-            // Gradient overlay for a premium fade effect at the bottom
             Positioned(
               bottom: 0,
               left: 0,
@@ -318,48 +653,6 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                     begin: Alignment.bottomCenter,
                     end: Alignment.topCenter,
                   ),
-                ),
-              ),
-            ),
-            // "Your Location" chip
-            Positioned(
-              top: 12,
-              right: 12,
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(20),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.1),
-                      blurRadius: 4,
-                    ),
-                  ],
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 8,
-                      height: 8,
-                      decoration: const BoxDecoration(
-                        color: Colors.green,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    const Text(
-                      'Live Location',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ],
                 ),
               ),
             ),
@@ -445,7 +738,6 @@ class _HoldToConfirmButtonState extends State<HoldToConfirmButton>
           child: Stack(
             alignment: Alignment.center,
             children: [
-              // Background track
               SizedBox(
                 height: 150,
                 width: 150,
@@ -455,7 +747,6 @@ class _HoldToConfirmButtonState extends State<HoldToConfirmButton>
                   valueColor: AlwaysStoppedAnimation(Colors.grey.shade200),
                 ),
               ),
-              // Progress indicator
               SizedBox(
                 height: 150,
                 width: 150,
@@ -466,7 +757,6 @@ class _HoldToConfirmButtonState extends State<HoldToConfirmButton>
                   valueColor: AlwaysStoppedAnimation(activeColor),
                 ),
               ),
-              // Inner Button
               Container(
                 height: 120,
                 width: 120,

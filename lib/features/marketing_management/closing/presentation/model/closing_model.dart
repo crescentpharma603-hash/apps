@@ -7,14 +7,38 @@ class MonthlyClosingModel {
   MonthlyClosingModel({this.mpo, this.period, this.summary, this.timeline});
 
   MonthlyClosingModel.fromJson(Map<String, dynamic> json) {
-    mpo = json['mpo'] != null ? MpoInfo.fromJson(json['mpo']) : null;
-    period =
-        json['period'] != null ? PeriodInfo.fromJson(json['period']) : null;
-    summary =
-        json['summary'] != null ? SummaryInfo.fromJson(json['summary']) : null;
-    if (json['timeline'] != null) {
+    // ✅ Handle FLAT structure from backend (mpoId, mpoUsername, mpoFullName at root)
+    if (json['mpo'] != null) {
+      mpo = MpoInfo.fromJson(json['mpo']);
+    } else {
+      // Construct from flat fields
+      mpo = MpoInfo(
+        id: json['mpoId'],
+        name: json['mpoFullName'] ?? json['mpoUsername'],
+        employeeId: json['employeeId'],
+        territory: json['territory'],
+      );
+    }
+
+    // ✅ Handle FLAT period (month, monthName, year at root)
+    if (json['period'] != null) {
+      period = PeriodInfo.fromJson(json['period']);
+    } else {
+      period = PeriodInfo(
+        month: json['month'],
+        monthName: json['monthName'],
+        year: json['year'],
+        daysInMonth: json['daysInMonth'],
+      );
+    }
+
+    summary = json['summary'] != null ? SummaryInfo.fromJson(json['summary']) : null;
+
+    // ✅ Backend sends 'dailyTimeline' instead of 'timeline'
+    final timelineData = json['timeline'] ?? json['dailyTimeline'];
+    if (timelineData != null) {
       timeline = <TimelineDay>[];
-      json['timeline'].forEach((v) {
+      timelineData.forEach((v) {
         timeline!.add(TimelineDay.fromJson(v));
       });
     }
@@ -22,18 +46,10 @@ class MonthlyClosingModel {
 
   Map<String, dynamic> toJson() {
     final Map<String, dynamic> data = <String, dynamic>{};
-    if (mpo != null) {
-      data['mpo'] = mpo!.toJson();
-    }
-    if (period != null) {
-      data['period'] = period!.toJson();
-    }
-    if (summary != null) {
-      data['summary'] = summary!.toJson();
-    }
-    if (timeline != null) {
-      data['timeline'] = timeline!.map((v) => v.toJson()).toList();
-    }
+    if (mpo != null) data['mpo'] = mpo!.toJson();
+    if (period != null) data['period'] = period!.toJson();
+    if (summary != null) data['summary'] = summary!.toJson();
+    if (timeline != null) data['timeline'] = timeline!.map((v) => v.toJson()).toList();
     return data;
   }
 }

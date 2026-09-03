@@ -1,6 +1,34 @@
+﻿import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
-import '../../../../provider/marketing_provider.dart';
+import 'package:flutter_easyloading/flutter_easyloading.dart';
+import '../../../../networks/api_acess.dart';
+import '../../../../common_wigdets/app_toast.dart';
+// ✅ CORRECT
+import 'model/order_model.dart';
+import '../../pos/presentation/model/pos_models.dart';
+
+class _BookingCartItem {
+  final ProductModel product;
+  final String batchNumber;
+  int quantity;
+
+  _BookingCartItem({
+    required this.product,
+    required this.batchNumber,
+    this.quantity = 1,
+  });
+
+  double get unitPrice =>
+      double.tryParse(product.sellingPrice ?? '0.0') ?? 0.0;
+  double get totalPrice => unitPrice * quantity;
+
+  Map<String, dynamic> toJson() => {
+        "productId": product.id,
+        "batchNumber": batchNumber,
+        "quantity": quantity,
+        "unitPrice": unitPrice.toStringAsFixed(2),
+      };
+}
 
 class ProductBookingScreen extends StatefulWidget {
   const ProductBookingScreen({super.key});
@@ -10,118 +38,843 @@ class ProductBookingScreen extends StatefulWidget {
 }
 
 class _ProductBookingScreenState extends State<ProductBookingScreen> {
-  final _branchController = TextEditingController();
-  final _productController = TextEditingController();
-  final _qtyController = TextEditingController();
+  CustomerModel? _selectedCustomer;
+  WarehouseModel? _selectedWarehouse;
+  ProductModel? _selectedProduct;
+  String _paymentMethod = 'CASH';
+  String _bookingNotes = '';
+
+  final List<_BookingCartItem> _cartItems = [];
+
+  final _customerSearchController = TextEditingController();
+  final _productSearchController = TextEditingController();
+  final _qtyController = TextEditingController(text: '1');
+  final _batchController = TextEditingController();
+
+  Timer? _debounce;
+  bool _showCustomerResults = false;
+  bool _showProductResults = false;
+
+  int _currentPage = 1;
+  bool _isLoadingMore = false;
+  bool _hasMore = true;
+  final ScrollController _scrollController = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    getWarehousesRx.fetchWarehouses();
+    _fetchBookings(reset: true);
+    _scrollController.addListener(_onScroll);
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _scrollController.dispose();
+    _customerSearchController.dispose();
+    _productSearchController.dispose();
+    _qtyController.dispose();
+    _batchController.dispose();
+    super.dispose();
+  }
+// ───────────────────── Delete Booking ─────────────────────
+
+  Future<void> _confirmDeleteBooking(OrderModel booking) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Row(
+          children: [
+            Icon(Icons.warning_amber_rounded, color: Colors.red.shade700, size: 28),
+            const SizedBox(width: 8),
+            const Text('Delete Booking'),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Are you sure you want to delete this booking?',
+              style: TextStyle(fontSize: 14, color: Colors.grey.shade700),
+            ),
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.grey.shade100,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _infoRow('Order:', booking.orderNumber ?? '#${booking.id}'),
+                  _infoRow('Reference:', booking.bookingReferenceNumber ?? 'N/A'),
+                  _infoRow('Customer:', booking.customer?.name ?? 'Unknown'),
+                ],
+              ),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              '⚠️ This action cannot be undone.',
+              style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold, fontSize: 12),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true && mounted) {
+      await _deleteBooking(booking);
+    }
+  }
+
+  Widget _infoRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Row(
+        children: [
+          Text(label, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+          const SizedBox(width: 8),
+          Expanded(child: Text(value, style: const TextStyle(fontSize: 12))),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _deleteBooking(OrderModel booking) async {
+    EasyLoading.show(status: 'Deleting booking...');
+
+    try {
+      final success = await deleteOrderRx.deleteOrder(booking.id!);
+
+      if (success) {
+        AppToast.success('Booking deleted successfully');
+        if (mounted) {
+          _fetchBookings(reset: true);
+        }
+      } else {
+        AppToast.error('Failed to delete booking');
+      }
+    } catch (e) {
+      AppToast.error('Error deleting booking: $e');
+    } finally {
+      EasyLoading.dismiss();
+    }
+  }
+  void _onScroll() {
+    if (_scrollController.position.pixels >= _scrollController.position.maxScrollExtent - 200) {
+      if (!_isLoadingMore && _hasMore) {
+        _fetchBookings(reset: false);
+      }
+    }
+  }
+
+  Future<void> _fetchBookings({bool reset = false}) async {
+    if (reset) {
+      _currentPage = 1;
+      _hasMore = true;
+    }
+    if (_isLoadingMore || !_hasMore) return;
+
+    setState(() => _isLoadingMore = true);
+    try {
+      await getOrdersRx.fetchOrders(isBranchBooking: true, page: _currentPage, pageSize: 10);
+
+      // ✅ Add mounted check before setState
+      if (!mounted) return;
+
+      final newOrders = getOrdersRx.getOrdersData.valueOrNull ?? [];
+      if (newOrders.length < 10) {
+        _hasMore = false;
+      }
+      _currentPage++;
+    } catch (e) {
+      // handled
+    } finally {
+      // ✅ Add mounted check before setState
+      if (mounted) {
+        setState(() => _isLoadingMore = false);
+      }
+    }
+  }
+
+  Future<void> _onRefresh() async {
+    final futures = <Future<dynamic>>[
+      getWarehousesRx.fetchWarehouses(),
+      getProductsRx.fetchProducts(),
+      getCustomersRx.fetchCustomers(),
+    ];
+    await Future.wait(futures);
+  }
+
+  // ───────────────────── Search Helpers ─────────────────────
+
+  void _searchCustomers(String query) {
+    if (_debounce?.isActive ?? false) _debounce!.cancel();
+    _debounce = Timer(const Duration(milliseconds: 500), () {
+      if (query.isNotEmpty) {
+        getCustomersRx.fetchCustomers(searchQuery: query);
+        setState(() => _showCustomerResults = true);
+      }
+    });
+  }
+
+  void _searchProducts(String query) {
+    if (_debounce?.isActive ?? false) _debounce!.cancel();
+    _debounce = Timer(const Duration(milliseconds: 500), () {
+      if (query.isNotEmpty) {
+        getProductsRx.fetchProducts(searchQuery: query);
+        setState(() => _showProductResults = true);
+      }
+    });
+  }
+
+  void _selectCustomer(CustomerModel customer) {
+    setState(() {
+      _selectedCustomer = customer;
+      _customerSearchController.text = customer.name ?? '';
+      _showCustomerResults = false;
+    });
+  }
+
+  void _selectProduct(ProductModel product) {
+    setState(() {
+      _selectedProduct = product;
+      _productSearchController.text = product.name ?? '';
+      _showProductResults = false;
+    });
+  }
+
+  // ───────────────────── Cart Helpers ─────────────────────
+
+  void _addToCart() {
+    if (_selectedProduct == null) return;
+    final qty = int.tryParse(_qtyController.text.trim()) ?? 0;
+    final batch = _batchController.text.trim();
+    if (qty <= 0 || batch.isEmpty) {
+      AppToast.error('Please enter a valid quantity and batch number');
+      return;
+    }
+
+    setState(() {
+      _cartItems.add(_BookingCartItem(
+        product: _selectedProduct!,
+        batchNumber: batch,
+        quantity: qty,
+      ));
+      _productSearchController.clear();
+      _selectedProduct = null;
+      _qtyController.text = '1';
+      _batchController.clear();
+    });
+  }
+
+  void _removeFromCart(int index) {
+    setState(() => _cartItems.removeAt(index));
+  }
+
+  double get _cartTotal =>
+      _cartItems.fold(0, (sum, item) => sum + item.totalPrice);
+
+  void _clearForm() {
+    setState(() {
+      _selectedCustomer = null;
+      _customerSearchController.clear();
+      _selectedProduct = null;
+      _productSearchController.clear();
+      _qtyController.text = '1';
+      _batchController.clear();
+      _cartItems.clear();
+      _bookingNotes = '';
+      _paymentMethod = 'CASH';
+    });
+    _selectedWarehouse = null;
+  }
+
+  // ───────────────────── API: Submit Booking ─────────────────────
+
+  Future<void> _submitBooking() async {
+    if (_selectedCustomer == null) {
+      AppToast.error('Please select a customer');
+      return;
+    }
+    if (_selectedWarehouse == null) {
+      AppToast.error('Please select a delivery branch');
+      return;
+    }
+    if (_cartItems.isEmpty) {
+      AppToast.error('Please add products to the booking');
+      return;
+    }
+
+    EasyLoading.show(status: 'Submitting Booking...');
+
+    final data = {
+      "customerId": _selectedCustomer!.id,
+      "isBranchBooking": true,
+      "deliveryBranch": _selectedWarehouse!.id,
+      "bookingNotes": _bookingNotes,
+      "paymentMethod": _paymentMethod,
+      "items": _cartItems.map((e) => e.toJson()).toList(),
+    };
+
+    try {
+      await postOrderRx.createOrder(data);
+      final order = await postOrderRx.getOrder.first;
+
+      // ✅ Add mounted check
+      if (!mounted) return;
+
+      AppToast.success(
+        'Booking ${order.bookingReferenceNumber ?? order.orderNumber ?? 'confirmed'}!',
+      );
+      _clearForm();
+      getOrdersRx.fetchOrders(isBranchBooking: true);
+    } catch (e) {
+      // Error already handled by handleErrorWithReturn
+    } finally {
+      EasyLoading.dismiss();
+    }
+  }
+  // ───────────────────── Build UI ─────────────────────
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Product Booking')),
-      body: Consumer<MarketingProvider>(
-        builder: (context, provider, child) {
-          return Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.all(16.0),
-                child: Column(
-                  children: [
-                    TextField(
-                      controller: _branchController,
-                      decoration: const InputDecoration(
-                        labelText: 'Branch/Office Name',
-                        border: OutlineInputBorder(),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    TextField(
-                      controller: _productController,
-                      decoration: const InputDecoration(
-                        labelText: 'Product Name',
-                        border: OutlineInputBorder(),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    TextField(
-                      controller: _qtyController,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(
-                        labelText: 'Quantity',
-                        border: OutlineInputBorder(),
-                      ),
-                    ),
-                    const SizedBox(height: 15),
-                    SizedBox(
-                      width: double.infinity,
-                      child: ElevatedButton(
-                        onPressed: () {
-                          final branch = _branchController.text.trim();
-                          final product = _productController.text.trim();
-                          final qty =
-                              int.tryParse(_qtyController.text.trim()) ?? 0;
+    final primaryColor = Theme.of(context).primaryColor;
 
-                          if (branch.isNotEmpty &&
-                              product.isNotEmpty &&
-                              qty > 0) {
-                            provider.addBooking(
-                              ProductBooking(
-                                id: 'BK-${DateTime.now().millisecondsSinceEpoch}',
-                                branchName: branch,
-                                productName: product,
-                                quantity: qty,
-                                bookingDate: DateTime.now(),
-                              ),
-                            );
-                            _branchController.clear();
-                            _productController.clear();
-                            _qtyController.clear();
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('Booking Confirmed!'),
-                              ),
-                            );
-                          } else {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text(
-                                  'Please fill all fields correctly.',
-                                ),
-                              ),
-                            );
-                          }
-                        },
-                        child: const Text('Submit Booking Request'),
-                      ),
-                    ),
-                  ],
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Product Booking'),
+        backgroundColor: primaryColor,
+        foregroundColor: Colors.white,
+      ),
+      body: RefreshIndicator(
+        onRefresh: _onRefresh,
+        child: SingleChildScrollView(
+          controller: _scrollController,
+          padding: const EdgeInsets.all(16),
+          physics: const AlwaysScrollableScrollPhysics(),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // --- Customer Search ---
+              _buildCustomerSection(),
+              const SizedBox(height: 16),
+
+              // --- Delivery Branch ---
+              _buildBranchDropdown(),
+              const SizedBox(height: 16),
+
+              // --- Product Search ---
+              _buildProductSearch(),
+              const SizedBox(height: 16),
+
+              // --- Product Input ---
+              if (_selectedProduct != null) _buildProductInput(),
+              if (_selectedProduct != null) const SizedBox(height: 16),
+
+              // --- Cart Summary ---
+              if (_cartItems.isNotEmpty) _buildCartSummary(),
+
+              // --- Booking Notes ---
+              _buildNotesField(),
+              const SizedBox(height: 16),
+
+              // --- Payment Method ---
+              _buildPaymentMethodDropdown(),
+              const SizedBox(height: 16),
+
+              // --- Submit Button ---
+              _buildSubmitButton(),
+              const SizedBox(height: 24),
+
+              // --- Existing Bookings ---
+              _buildBookingsList(),
+              if (_isLoadingMore)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 16),
+                  child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
                 ),
-              ),
-              const Divider(),
-              Expanded(
-                child: provider.bookings.isEmpty
-                    ? const Center(child: Text('No bookings found.'))
-                    : ListView.builder(
-                        itemCount: provider.bookings.length,
-                        itemBuilder: (context, index) {
-                          final booking = provider.bookings[index];
-                          return ListTile(
-                            leading: const Icon(
-                              Icons.local_shipping,
-                              color: Colors.teal,
-                            ),
-                            title: Text('To: ${booking.branchName}'),
-                            subtitle: Text(
-                              'Product: ${booking.productName} | Qty: ${booking.quantity}\nDate: ${booking.bookingDate.toString().substring(0, 16)}',
-                            ),
-                            isThreeLine: true,
-                          );
-                        },
-                      ),
-              ),
             ],
-          );
-        },
+          ),
+        ),
       ),
     );
+  }
+
+  // ───────────────────── UI Sections ─────────────────────
+
+  Widget _buildCustomerSection() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text(
+          'Customer / Pharmacy',
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 8),
+        TextField(
+          controller: _customerSearchController,
+          decoration: InputDecoration(
+            labelText: 'Search Customer',
+            prefixIcon: const Icon(Icons.search),
+            border: const OutlineInputBorder(),
+          ),
+          onChanged: (query) {
+            if (query.isEmpty) {
+              setState(() {
+                _showCustomerResults = false;
+                _selectedCustomer = null;
+              });
+            } else {
+              _searchCustomers(query);
+            }
+          },
+        ),
+        if (_showCustomerResults && _selectedCustomer == null)
+          StreamBuilder<List<CustomerModel>>(
+            stream: getCustomersRx.getCustomersData,
+            builder: (context, snapshot) {
+              final customers = snapshot.data ?? [];
+              if (customers.isEmpty) {
+                return const Padding(
+                  padding: EdgeInsets.all(8),
+                  child: Text('No customers found.'),
+                );
+              }
+              return Container(
+                height: 160,
+                decoration: BoxDecoration(
+                  border: Border.all(color: Colors.grey.shade300),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: ListView.builder(
+                  itemCount: customers.length,
+                  itemBuilder: (context, index) {
+                    final c = customers[index];
+                    return ListTile(
+                      title: Text(c.name ?? 'Unknown'),
+                      subtitle: Text(c.phone ?? c.address ?? ''),
+                      onTap: () => _selectCustomer(c),
+                    );
+                  },
+                ),
+              );
+            },
+          ),
+        if (_selectedCustomer != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Row(
+              children: [
+                const Icon(Icons.check_circle, color: Colors.green, size: 20),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Selected: ${_selectedCustomer!.name ?? 'Unknown'}',
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.clear, color: Colors.red, size: 20),
+                  onPressed: () {
+                    setState(() {
+                      _selectedCustomer = null;
+                      _customerSearchController.clear();
+                      _showCustomerResults = false;
+                    });
+                  },
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildBranchDropdown() {
+    return StreamBuilder<List<WarehouseModel>>(
+      stream: getWarehousesRx.getWarehousesData,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting &&
+            !snapshot.hasData) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        final warehouses = snapshot.data ?? [];
+        if (warehouses.isEmpty) {
+          return const Padding(
+            padding: EdgeInsets.all(8),
+            child: Text('No delivery branches available.'),
+          );
+        }
+        if (_selectedWarehouse == null && warehouses.isNotEmpty) {
+          _selectedWarehouse = warehouses.first;
+        }
+        return DropdownButtonFormField<WarehouseModel>(
+          value: _selectedWarehouse,
+          decoration: const InputDecoration(
+            labelText: 'Delivery Branch',
+            border: OutlineInputBorder(),
+          ),
+          items: warehouses
+              .map((w) => DropdownMenuItem(
+                  value: w,
+                  child: Text(w.name ?? w.code ?? 'Branch')))
+              .toList(),
+          onChanged: (val) => setState(() => _selectedWarehouse = val),
+        );
+      },
+    );
+  }
+
+  Widget _buildProductSearch() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text(
+          'Add Product',
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 8),
+        TextField(
+          controller: _productSearchController,
+          decoration: InputDecoration(
+            labelText: 'Search Product',
+            prefixIcon: const Icon(Icons.search),
+            border: const OutlineInputBorder(),
+          ),
+          onChanged: (query) {
+            if (query.isEmpty) {
+              setState(() {
+                _showProductResults = false;
+                _selectedProduct = null;
+              });
+            } else {
+              _searchProducts(query);
+            }
+          },
+        ),
+        if (_showProductResults)
+          StreamBuilder<List<ProductModel>>(
+            stream: getProductsRx.getProductsData,
+            builder: (context, snapshot) {
+              final products = snapshot.data ?? [];
+              if (products.isEmpty) {
+                return const Padding(
+                  padding: EdgeInsets.all(8),
+                  child: Text('No products found.'),
+                );
+              }
+              return Container(
+                height: 180,
+                decoration: BoxDecoration(
+                  border: Border.all(color: Colors.grey.shade300),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: ListView.builder(
+                  itemCount: products.length,
+                  itemBuilder: (context, index) {
+                    final p = products[index];
+                    return ListTile(
+                      title: Text(p.name ?? 'Unknown'),
+                      subtitle: Text(
+                        '${p.genericName ?? ''} • \$${p.sellingPrice ?? '0'}',
+                        style: TextStyle(color: Colors.grey.shade600),
+                      ),
+                      onTap: () => _selectProduct(p),
+                    );
+                  },
+                ),
+              );
+            },
+          ),
+      ],
+    );
+  }
+
+  Widget _buildProductInput() {
+    final p = _selectedProduct!;
+    final price = double.tryParse(p.sellingPrice ?? '0') ?? 0.0;
+
+    return Card(
+      elevation: 2,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              p.name ?? 'Product',
+              style: const TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            Text(
+              '${p.genericName ?? ''}'
+              '${p.unit != null ? ' • ${p.unit}' : ''}',
+              style: TextStyle(color: Colors.grey.shade600),
+            ),
+            const SizedBox(height: 12),
+            Text('Unit Price: \$${price.toStringAsFixed(2)}'),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _qtyController,
+              decoration: InputDecoration(
+                labelText: 'Quantity',
+                border: const OutlineInputBorder(),
+                prefixIcon: const Icon(Icons.format_list_numbered),
+              ),
+              keyboardType: TextInputType.number,
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _batchController,
+              decoration: InputDecoration(
+                labelText: 'Batch Number',
+                hintText: 'e.g. BATCH-SYL-01',
+                border: const OutlineInputBorder(),
+                prefixIcon: const Icon(Icons.inventory_2),
+              ),
+            ),
+            const SizedBox(height: 16),
+            ElevatedButton(
+              onPressed: _addToCart,
+              child: const Text('Add to Booking'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCartSummary() {
+    return Card(
+      elevation: 2,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'Booking Items',
+              style: TextStyle(fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 8),
+            ListView.separated(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: _cartItems.length,
+              separatorBuilder: (_, __) => const Divider(height: 1),
+              itemBuilder: (context, index) {
+                final item = _cartItems[index];
+                return ListTile(
+                  title: Text(item.product.name ?? 'Unknown'),
+                  subtitle: Text(
+                    'Qty: ${item.quantity} | Batch: ${item.batchNumber}',
+                    style: TextStyle(color: Colors.grey.shade600),
+                  ),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text('\$${item.totalPrice.toStringAsFixed(2)}'),
+                      const SizedBox(width: 8),
+                      IconButton(
+                        icon: const Icon(Icons.remove_circle,
+                            color: Colors.red),
+                        onPressed: () => _removeFromCart(index),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+            const SizedBox(height: 8),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text('Total:',
+                    style: TextStyle(fontWeight: FontWeight.bold)),
+                Text('\$${_cartTotal.toStringAsFixed(2)}',
+                    style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: Colors.blue)),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildNotesField() {
+    return TextField(
+      maxLines: 3,
+      decoration: InputDecoration(
+        labelText: 'Booking Notes',
+        hintText: 'e.g. Urgent booking for depot fulfillment',
+        border: const OutlineInputBorder(),
+      ),
+      onChanged: (val) => _bookingNotes = val,
+    );
+  }
+
+  Widget _buildPaymentMethodDropdown() {
+    return DropdownButtonFormField<String>(
+      value: _paymentMethod,
+      decoration: const InputDecoration(
+        labelText: 'Payment Method',
+        border: OutlineInputBorder(),
+      ),
+      items: ['CASH', 'CREDIT', 'BKASH']
+          .map((m) => DropdownMenuItem(value: m, child: Text(m)))
+          .toList(),
+      onChanged: (val) => setState(() => _paymentMethod = val!),
+    );
+  }
+
+  Widget _buildSubmitButton() {
+    final isEnabled = _cartItems.isNotEmpty;
+
+    return SizedBox(
+      height: 48,
+      child: ElevatedButton(
+        onPressed: isEnabled ? _submitBooking : null,
+        style: ElevatedButton.styleFrom(
+          backgroundColor: Theme.of(context).primaryColor,
+        ),
+        child: const Text(
+          'Submit Booking Request',
+          style: TextStyle(fontSize: 16, color: Colors.white),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBookingsList() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text(
+          'Existing Bookings',
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 8),
+        StreamBuilder<List<OrderModel>>(
+          stream: getOrdersRx.getOrdersData,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState == ConnectionState.waiting &&
+                !snapshot.hasData) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            final bookings = snapshot.data ?? [];
+            if (bookings.isEmpty) {
+              return const Padding(
+                padding: EdgeInsets.all(16),
+                child: Text('No bookings found.'),
+              );
+            }
+            return ListView.separated(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: bookings.length,
+              separatorBuilder: (_, __) => const Divider(height: 1),
+              itemBuilder: (context, index) {
+                final b = bookings[index];
+                return Dismissible(
+                  key: Key('booking_${b.id}'),
+                  direction: DismissDirection.endToStart,
+                  background: Container(
+                    alignment: Alignment.centerRight,
+                    padding: const EdgeInsets.only(right: 20),
+                    decoration: BoxDecoration(
+                      color: Colors.red,
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: const Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.delete, color: Colors.white, size: 28),
+                        Text('Delete', style: TextStyle(color: Colors.white, fontSize: 12)),
+                      ],
+                    ),
+                  ),
+                  confirmDismiss: (direction) async {
+                    await _confirmDeleteBooking(b);
+                    // Return false because we handle deletion manually after confirmation
+                    return false;
+                  },
+                  child: ListTile(
+                    leading: const Icon(Icons.local_shipping, color: Colors.teal),
+                    title: Text(b.orderNumber ?? 'Order #${b.id}'),
+                    subtitle: Text(
+                      '${b.deliveryBranch?.name ?? 'N/A'} • ${b.bookingReferenceNumber ?? ''}'
+                          '\n${b.bookingNotes ?? ''}',
+                      style: TextStyle(color: Colors.grey.shade600, fontSize: 12),
+                    ),
+                    isThreeLine: true,
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: _statusColor(b.status),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Text(
+                            b.status ?? '',
+                            style: const TextStyle(fontSize: 12, color: Colors.white),
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        IconButton(
+                          icon: const Icon(Icons.delete_outline, color: Colors.red, size: 22),
+                          onPressed: () => _confirmDeleteBooking(b),
+                          tooltip: 'Delete booking',
+                          constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            );
+          },
+        ),
+      ],
+    );
+  }
+  Color _statusColor(String? status) {
+    switch (status) {
+      case 'PENDING':
+        return Colors.orange;
+      case 'COMPLETED':
+      case 'DELIVERED':
+        return Colors.green;
+      case 'CANCELLED':
+        return Colors.red;
+      default:
+        return Colors.blueGrey;
+    }
   }
 }

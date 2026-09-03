@@ -1,7 +1,13 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
+import 'package:flutter_easyloading/flutter_easyloading.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../../../../networks/dio/dio.dart';
 import '../../../../provider/marketing_provider.dart';
 import '../../../../networks/api_acess.dart';
+import '../../../../common_wigdets/app_toast.dart';
+import '../../../../constants/app_constants.dart';
+import '../../../../helpers/di.dart';
 import '../presentation/model/report_models.dart';
 import '../../pos/presentation/pos_screen.dart';
 import '../../pos/presentation/drafts_screen.dart';
@@ -11,6 +17,9 @@ import '../../distribution/presentation/sample_distribution_screen.dart';
 import '../../closing/presentation/monthly_closing_screen.dart';
 import '../../attendance/presentation/attendance_screen.dart';
 import '../../target_tracking/presentation/target_tracking_screen.dart';
+import 'package:get/get.dart';
+import '../../../../route/app_pages.dart';
+import 'package:flutter_background_service/flutter_background_service.dart';
 
 class MarketingDashboardScreen extends StatefulWidget {
   const MarketingDashboardScreen({super.key});
@@ -24,51 +33,101 @@ class _MarketingDashboardScreenState extends State<MarketingDashboardScreen> {
   @override
   void initState() {
     super.initState();
-    // Fetch live sales data from the API when dashboard loads
     getLiveSalesRx.fetchSalesAndCommission();
   }
 
   Future<bool> _showExitConfirmation() async {
     return await showDialog(
-          context: context,
-          builder: (context) => AlertDialog(
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
+      context: context,
+      builder: (context) => AlertDialog(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+        ),
+        title: const Text(
+          'Exit App',
+          style: TextStyle(fontWeight: FontWeight.bold),
+        ),
+        content: const Text(
+          'Are you sure you want to exit the application?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(
+              'No',
+              style: TextStyle(color: Colors.grey.shade700),
             ),
-            title: const Text(
-              'Exit App',
-              style: TextStyle(fontWeight: FontWeight.bold),
-            ),
-            content: const Text(
-              'Are you sure you want to exit the application?',
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(context).pop(false),
-                child: Text(
-                  'No',
-                  style: TextStyle(color: Colors.grey.shade700),
-                ),
-              ),
-              ElevatedButton(
-                onPressed: () => Navigator.of(context).pop(true),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.redAccent,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                ),
-                child: const Text(
-                  'Yes, Exit',
-                  style: TextStyle(color: Colors.white),
-                ),
-              ),
-            ],
           ),
-        ) ??
+          ElevatedButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.redAccent,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
+            ),
+            child: const Text(
+              'Yes, Exit',
+              style: TextStyle(color: Colors.white),
+            ),
+          ),
+        ],
+      ),
+    ) ??
         false;
   }
 
+  // In your logout function (wherever it is in your code)
+  Future<void> _logout() async {
+    // Show loading indicator
+    EasyLoading.show(status: 'Logging out...');
+
+    try {
+      // 1. Clear GetStorage (main app state)
+      await appData.remove(kKeyAccessToken);
+      await appData.remove('refresh_token');
+      await appData.remove(kKeyUserID);
+      await appData.remove(kKeyUserName);
+      await appData.write(kKeyIsLoggedIn, false);
+      await appData.remove('is_gps_tracking_active');
+
+      // 2. Clear SharedPreferences (for background service)
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove('access_token');
+      await prefs.remove('refresh_token');
+      await prefs.remove('user_id');
+      await prefs.remove('username');
+      await prefs.setBool('is_logged_in', false);
+      await prefs.setBool('is_gps_tracking_active', false);
+
+      // 3. Clear Dio authorization header
+      DioSingleton.instance.dio.options.headers.remove('Authorization');
+
+      // 4. Stop background GPS service if running
+      try {
+        final service = FlutterBackgroundService();
+        final isRunning = await service.isRunning();
+        if (isRunning) {
+          service.invoke('stopService');
+        }
+      } catch (e) {
+        print('Error stopping background service: $e');
+      }
+
+      // 5. Dismiss loading
+      EasyLoading.dismiss();
+
+      // 6. Navigate to login screen and clear all navigation history
+      Get.offAllNamed(Routes.LOGIN);
+
+    } catch (e) {
+      EasyLoading.dismiss();
+      AppToast.error('Logout failed: $e');
+
+      // Even if error, try to navigate to login
+      Get.offAllNamed(Routes.LOGIN);
+    }
+  }
   Widget _buildDashboardCard({
     required BuildContext context,
     required String title,
@@ -216,11 +275,7 @@ class _MarketingDashboardScreenState extends State<MarketingDashboardScreen> {
           ListTile(
             leading: const Icon(Icons.logout, color: Colors.redAccent),
             title: const Text('Logout'),
-            onTap: () {
-              // Same behavior as logging out from profile or closing app
-              Navigator.pop(context);
-              Navigator.pushNamedAndRemoveUntil(context, '/login', (route) => false);
-            },
+            onTap: _logout,
           ),
         ],
       ),
@@ -248,203 +303,162 @@ class _MarketingDashboardScreenState extends State<MarketingDashboardScreen> {
             ),
           ],
         ),
-        body: Consumer<MarketingProvider>(
-          builder: (context, provider, child) {
-            final fallbackSeller = provider.currentSeller;
-
-            return CustomScrollView(
-              slivers: [
-                SliverToBoxAdapter(
-                  child: Container(
-                    padding: const EdgeInsets.all(20),
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).primaryColor,
-                      borderRadius: const BorderRadius.only(
-                        bottomLeft: Radius.circular(30),
-                        bottomRight: Radius.circular(30),
-                      ),
-                    ),
-                    child: StreamBuilder<LiveSalesCommissionModel>(
-                      stream: getLiveSalesRx.getSalesData,
-                      builder: (context, snapshot) {
-                        final data = snapshot.data;
-                        final totalSales = double.tryParse(data?.totalAchievedRevenue ?? '') ?? fallbackSeller.totalSales;
-                        final commission = double.tryParse(data?.totalEarnedCommission ?? '') ?? fallbackSeller.commissionEarned;
-                        final mpoName = data?.employeeName ?? fallbackSeller.name;
-                        final mpoId = data?.employeeId ?? fallbackSeller.id;
-
-                        return Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                const CircleAvatar(
-                                  radius: 30,
-                                  backgroundColor: Colors.white,
-                                  child: Icon(
-                                    Icons.person,
-                                    size: 40,
-                                    color: Colors.blueGrey,
-                                  ),
-                                ),
-                                const SizedBox(width: 15),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        'Welcome, $mpoName',
-                                        style: const TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 22,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                      Text(
-                                        'Seller ID: $mpoId',
-                                        style: TextStyle(
-                                          color: Colors.white.withValues(
-                                            alpha: 0.8,
-                                          ),
-                                          fontSize: 14,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 25),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                _buildStatItem(
-                                  'Total Sales',
-                                  '\$${totalSales.toStringAsFixed(2)}',
-                                ),
-                                _buildStatItem(
-                                  'Commission',
-                                  '\$${commission.toStringAsFixed(2)}',
-                                ),
-                              ],
-                            ),
-                          ],
-                        );
-                      }
-                    ),
-                  ),
-                ),
-                SliverPadding(
-                  padding: const EdgeInsets.all(20),
-                  sliver: SliverGrid(
-                    gridDelegate:
-                        const SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 2,
-                          crossAxisSpacing: 15,
-                          mainAxisSpacing: 15,
-                          childAspectRatio: 0.9,
-                        ),
-                    delegate: SliverChildListDelegate([
-                      _buildDashboardCard(
-                        context: context,
-                        title: 'POS & Billing',
-                        icon: Icons.point_of_sale,
-                        color: Colors.blue,
-                        onTap: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(builder: (_) => const PosScreen()),
-                        ),
-                      ),
-                      _buildDashboardCard(
-                        context: context,
-                        title: 'Bill Drafts',
-                        icon: Icons.drafts,
-                        color: Colors.orange,
-                        onTap: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => const DraftsScreen(),
-                          ),
-                        ),
-                      ),
-                      _buildDashboardCard(
-                        context: context,
-                        title: 'GPS Tracking',
-                        icon: Icons.location_on,
-                        color: Colors.red,
-                        onTap: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => const GpsTrackingScreen(),
-                          ),
-                        ),
-                      ),
-                      _buildDashboardCard(
-                        context: context,
-                        title: 'Product Booking',
-                        icon: Icons.local_shipping,
-                        color: Colors.teal,
-                        onTap: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => const ProductBookingScreen(),
-                          ),
-                        ),
-                      ),
-                      _buildDashboardCard(
-                        context: context,
-                        title: 'Sample Distribution',
-                        icon: Icons.card_giftcard,
-                        color: Colors.purple,
-                        onTap: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => const SampleDistributionScreen(),
-                          ),
-                        ),
-                      ),
-                      _buildDashboardCard(
-                        context: context,
-                        title: 'Monthly Closing',
-                        icon: Icons.assessment,
-                        color: Colors.green,
-                        onTap: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => const MonthlyClosingScreen(),
-                          ),
-                        ),
-                      ),
-                      _buildDashboardCard(
-                        context: context,
-                        title: 'Attendance (Legacy)',
-                        icon: Icons.fingerprint,
-                        color: Colors.grey,
-                        onTap: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => const AttendanceScreen(),
-                          ),
-                        ),
-                      ),
-                      _buildDashboardCard(
-                        context: context,
-                        title: 'Targets (Legacy)',
-                        icon: Icons.track_changes,
-                        color: Colors.grey,
-                        onTap: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => const TargetTrackingScreen(),
-                          ),
-                        ),
-                      ),
-                    ]),
-                  ),
-                ),
-              ],
-            );
+        body: RefreshIndicator(
+          onRefresh: () async {
+            await getLiveSalesRx.fetchSalesAndCommission();
           },
+          child: Consumer<MarketingProvider>(
+            builder: (context, provider, child) {
+              final fallbackSeller = provider.currentSeller;
+
+              return CustomScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                slivers: [
+                  SliverToBoxAdapter(
+                    child: Container(
+                      padding: const EdgeInsets.all(20),
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).primaryColor,
+                        borderRadius: const BorderRadius.only(
+                          bottomLeft: Radius.circular(30),
+                          bottomRight: Radius.circular(30),
+                        ),
+                      ),
+                      child: StreamBuilder<LiveSalesCommissionModel>(
+                          stream: getLiveSalesRx.getSalesData,
+                          builder: (context, snapshot) {
+                            final data = snapshot.data;
+                            final totalSales = double.tryParse(data?.totalAchievedRevenue ?? '') ?? fallbackSeller.totalSales;
+                            final commission = double.tryParse(data?.totalEarnedCommission ?? '') ?? fallbackSeller.commissionEarned;
+                            final mpoName = data?.employeeName ?? fallbackSeller.name;
+                            final mpoId = data?.employeeId ?? fallbackSeller.id;
+
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    const CircleAvatar(
+                                      radius: 30,
+                                      backgroundColor: Colors.white,
+                                      child: Icon(
+                                        Icons.person,
+                                        size: 40,
+                                        color: Colors.blueGrey,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 15),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            'Welcome, $mpoName',
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 22,
+                                              fontWeight: FontWeight.bold,
+                                            ),
+                                          ),
+                                          Text(
+                                            'Seller ID: $mpoId',
+                                            style: TextStyle(
+                                              color: Colors.white.withValues(alpha: 0.8),
+                                              fontSize: 14,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 25),
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    _buildStatItem('Total Sales', '\$${totalSales.toStringAsFixed(2)}'),
+                                    _buildStatItem('Commission', '\$${commission.toStringAsFixed(2)}'),
+                                  ],
+                                ),
+                              ],
+                            );
+                          }
+                      ),
+                    ),
+                  ),
+                  SliverPadding(
+                    padding: const EdgeInsets.all(20),
+                    sliver: SliverGrid(
+                      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: 2,
+                        crossAxisSpacing: 15,
+                        mainAxisSpacing: 15,
+                        childAspectRatio: 0.9,
+                      ),
+                      delegate: SliverChildListDelegate([
+                        _buildDashboardCard(
+                          context: context,
+                          title: 'POS & Billing',
+                          icon: Icons.point_of_sale,
+                          color: Colors.blue,
+                          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PosScreen())),
+                        ),
+                        _buildDashboardCard(
+                          context: context,
+                          title: 'Bill Drafts',
+                          icon: Icons.drafts,
+                          color: Colors.orange,
+                          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DraftsScreen())),
+                        ),
+                        _buildDashboardCard(
+                          context: context,
+                          title: 'GPS Tracking',
+                          icon: Icons.location_on,
+                          color: Colors.red,
+                          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const GpsTrackingScreen())),
+                        ),
+                        _buildDashboardCard(
+                          context: context,
+                          title: 'Product Booking',
+                          icon: Icons.local_shipping,
+                          color: Colors.teal,
+                          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ProductBookingScreen())),
+                        ),
+                        _buildDashboardCard(
+                          context: context,
+                          title: 'Sample Distribution',
+                          icon: Icons.card_giftcard,
+                          color: Colors.purple,
+                          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SampleDistributionScreen())),
+                        ),
+                        _buildDashboardCard(
+                          context: context,
+                          title: 'Monthly Closing',
+                          icon: Icons.assessment,
+                          color: Colors.green,
+                          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MonthlyClosingScreen())),
+                        ),
+                        _buildDashboardCard(
+                          context: context,
+                          title: 'Attendance',
+                          icon: Icons.fingerprint,
+                          color: Colors.grey,
+                          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AttendanceScreen())),
+                        ),
+                        _buildDashboardCard(
+                          context: context,
+                          title: 'Targets',
+                          icon: Icons.track_changes,
+                          color: Colors.grey,
+                          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TargetTrackingScreen())),
+                        ),
+                      ]),
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
         ),
       ),
     );

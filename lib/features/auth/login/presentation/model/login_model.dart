@@ -8,7 +8,10 @@ class LoginResponseModel {
   LoginResponseModel.fromJson(Map<String, dynamic> json) {
     access = json['access'];
     refresh = json['refresh'];
-    user = json['user'] != null ? UserModel.fromJson(json['user']) : null;
+
+    // ✅ Backend sends user data in 'data' field, but accept both 'user' and 'data'
+    final userData = json['user'] ?? json['data'];
+    user = userData != null ? UserModel.fromJson(userData) : null;
   }
 
   Map<String, dynamic> toJson() {
@@ -50,16 +53,36 @@ class UserModel {
     id = json['id'];
     username = json['username'];
     email = json['email'];
-    firstName = json['firstName'];
-    lastName = json['lastName'];
-    employeeId = json['employeeId'];
+
+    // ✅ Handle both nested (firstName/lastName) and flat (fullName/mpoFullName) structures
+    firstName = json['firstName'] ?? json['first_name'];
+    lastName = json['lastName'] ?? json['last_name'];
+
+    // If firstName/lastName are missing, try to extract from fullName
+    if ((firstName == null || firstName!.isEmpty) && json['fullName'] != null) {
+      final parts = (json['fullName'] as String).split(' ');
+      firstName = parts.isNotEmpty ? parts[0] : null;
+      lastName = parts.length > 1 ? parts.sublist(1).join(' ') : null;
+    }
+    if ((firstName == null || firstName!.isEmpty) && json['mpoFullName'] != null) {
+      final parts = (json['mpoFullName'] as String).split(' ');
+      firstName = parts.isNotEmpty ? parts[0] : null;
+      lastName = parts.length > 1 ? parts.sublist(1).join(' ') : null;
+    }
+
+    employeeId = json['employeeId'] ?? json['employee_id'];
+
     if (json['role'] is String) {
       roleStr = json['role'];
     } else if (json['role'] is Map) {
       roleObj = RoleModel.fromJson(json['role']);
+    } else if (json['roleName'] != null) {
+      roleStr = json['roleName'];
     }
+
     contact = json['contact'];
-    locationBoundedAttendance = json['locationBoundedAttendance'];
+    locationBoundedAttendance =
+        json['locationBoundedAttendance'] ?? json['location_bounded_attendance'];
   }
 
   Map<String, dynamic> toJson() {

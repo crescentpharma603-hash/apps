@@ -18,7 +18,11 @@ final class Endpoints {
   Endpoints._();
   //backend_url
   // App Url
+  // Module 11: Targets
+  // Add to Endpoints class
+  static String deleteOrder(int orderId) => "/api/customer-orders/$orderId/";
 
+  static String createTarget() => "/api/marketing/targets/";
   static String register() => "/auth/register/";
   static String signIn() => "/auth/login/";
   static String otpVerify() => "/auth/verify-otp/";
@@ -77,6 +81,7 @@ final class Endpoints {
   // Module 2 & 11: Dashboard & Targets
   static String liveSalesCommission() => "/api/marketing/reports/my-commission/";
   static String liveTargetBreakdown() => "/api/marketing/reports/my-achievement/";
+  static String consolidatedReport() => "/api/marketing/reports/consolidated/";
 
   // Module 3: Pharmacy Directory
   static String searchCustomers() => "/api/customers/";
@@ -103,6 +108,9 @@ final class Endpoints {
   // Module 10: Attendance
   static String shiftCheckIn() => "/api/attendance/check-in/";
   static String shiftCheckOut(int id) => "/api/attendance/$id/check-out/";
+  static String todayAttendance() => "/api/attendance/today/";
+  static String attendanceSummary(int month, int year) => "/api/attendance/my-summary/?month=$month&year=$year";
+  static String officeLocations() => "/api/office-locations/";
 
   // Module 12: Live Location Tracking
   static String trackingLogin() => "/api/token/";
@@ -111,4 +119,7 @@ final class Endpoints {
   static String sendGpsPing() => "/api/tracking/ping/";
   static String batchSyncTracking() => "/api/tracking/batch-sync/";
   static String routeHistory(int myUserId) => "/api/tracking/route/$myUserId/";
+
+  static String updateProfile() => "/api/employees/{id}/";
+  static String changePassword() => "/api/auth/change-password/";
 }

@@ -18,7 +18,7 @@ class GetCustomersRx extends RxResponseInt<List<CustomerModel>> {
       }
       Response response = await getHttp(path);
       if (response.statusCode == 200) {
-        final List<dynamic> results = response.data['results'] ?? [];
+        final List<dynamic> results = response.data['results'] ?? response.data['data'] ?? [];
         final parsed = results.map((e) => CustomerModel.fromJson(e)).toList();
         handleSuccessWithReturn(parsed);
       } else {
@@ -63,7 +63,7 @@ class GetProductsRx extends RxResponseInt<List<ProductModel>> {
       }
       Response response = await getHttp(path);
       if (response.statusCode == 200) {
-        final List<dynamic> results = response.data['results'] ?? [];
+        final List<dynamic> results = response.data['results'] ?? response.data['data'] ?? [];
         final parsed = results.map((e) => ProductModel.fromJson(e)).toList();
         handleSuccessWithReturn(parsed);
       } else {
@@ -84,7 +84,17 @@ class GetWarehousesRx extends RxResponseInt<List<WarehouseModel>> {
     try {
       Response response = await getHttp(Endpoints.listWarehouses());
       if (response.statusCode == 200) {
-        final List<dynamic> results = response.data ?? [];
+        List<dynamic> results = [];
+
+        // Handle multiple possible response formats
+        if (response.data is List) {
+          // Plain array: [{id: 1, name: "..."}, ...]
+          results = response.data;
+        } else if (response.data is Map) {
+          // Paginated: {count: 2, data: [...]} OR {results: [...]}
+          results = response.data['data'] ?? response.data['results'] ?? [];
+        }
+
         final parsed = results.map((e) => WarehouseModel.fromJson(e)).toList();
         handleSuccessWithReturn(parsed);
       } else {

@@ -3,6 +3,7 @@ import 'package:rxdart/rxdart.dart';
 import '../../../../../networks/dio/dio.dart';
 import '../../../../../networks/endpoints.dart';
 import '../../../../../networks/rx_base.dart';
+import '../../pos/presentation/model/pos_models.dart';
 import '../presentation/model/distribution_models.dart';
 
 class GetDoctorsRx extends RxResponseInt<List<DoctorModel>> {
@@ -23,7 +24,7 @@ class GetDoctorsRx extends RxResponseInt<List<DoctorModel>> {
 
       Response response = await getHttp(path);
       if (response.statusCode == 200) {
-        final List<dynamic> results = response.data['results'] ?? [];
+        final List<dynamic> results = response.data['results'] ?? response.data['data'] ?? [];
         final parsed = results.map((e) => DoctorModel.fromJson(e)).toList();
         handleSuccessWithReturn(parsed);
       } else {

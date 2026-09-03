@@ -94,11 +94,23 @@ class DailyCollection {
 // -- PROVIDER --
 
 class MarketingProvider extends ChangeNotifier {
+  bool _isGpsTrackingActive = false;
+
+  bool get isGpsTrackingActive => _isGpsTrackingActive;
+
+  set isGpsTrackingActive(bool value) {
+    _isGpsTrackingActive = value;
+    notifyListeners();  // ✅ CRITICAL - updates UI
+  }
+  int? currentAttendanceId;
+
+  void setCurrentAttendanceId(int id) {
+    currentAttendanceId = id;
+    notifyListeners();
+  }
   // Seller State
   SellerAccount currentSeller = SellerAccount(id: 'S101', name: 'John Doe', commissionEarned: 1500, totalSales: 35000);
 
-  // GPS Tracking State
-  bool isGpsTrackingActive = false;
 
   // Invoices & POS State
   List<Invoice> drafts = [];

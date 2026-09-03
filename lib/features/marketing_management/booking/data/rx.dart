@@ -3,6 +3,7 @@ import 'package:rxdart/rxdart.dart';
 import '../../../../../networks/dio/dio.dart';
 import '../../../../../networks/endpoints.dart';
 import '../../../../../networks/rx_base.dart';
+import '../../pos/presentation/model/pos_models.dart';
 import '../presentation/model/order_model.dart';
 
 class GetOrdersRx extends RxResponseInt<List<OrderModel>> {
@@ -10,13 +11,17 @@ class GetOrdersRx extends RxResponseInt<List<OrderModel>> {
 
   ValueStream<List<OrderModel>> get getOrdersData => dataFetcher.stream;
 
-  Future<void> fetchOrders({String? status, String? paymentStatus, bool? isBranchBooking}) async {
+  Future<void> fetchOrders({String? status, String? paymentStatus, bool? isBranchBooking, String? startDate, String? endDate, int? page, int? pageSize}) async {
     try {
       String path = Endpoints.myOrders();
       List<String> queryParams = [];
       if (status != null) queryParams.add("status=$status");
       if (paymentStatus != null) queryParams.add("payment_status=$paymentStatus");
       if (isBranchBooking != null) queryParams.add("is_branch_booking=$isBranchBooking");
+      if (startDate != null) queryParams.add("start_date=$startDate");
+      if (endDate != null) queryParams.add("end_date=$endDate");
+      if (page != null) queryParams.add("page=$page");
+      if (pageSize != null) queryParams.add("page_size=$pageSize");
 
       if (queryParams.isNotEmpty) {
         path += "?${queryParams.join('&')}";
@@ -24,7 +29,7 @@ class GetOrdersRx extends RxResponseInt<List<OrderModel>> {
 
       Response response = await getHttp(path);
       if (response.statusCode == 200) {
-        final List<dynamic> results = response.data['results'] ?? [];
+        final List<dynamic> results = response.data['results'] ?? response.data['data'] ?? [];
         final parsed = results.map((e) => OrderModel.fromJson(e)).toList();
         handleSuccessWithReturn(parsed);
       } else {
@@ -41,17 +46,141 @@ class PostOrderRx extends RxResponseInt<OrderModel> {
 
   ValueStream<OrderModel> get getOrder => dataFetcher.stream;
 
-  Future<void> createOrder(Map<String, dynamic> data) async {
+  // ✅ CHANGED: Now returns OrderModel? directly
+  Future<OrderModel?> createOrder(Map<String, dynamic> data) async {
     try {
       Response response = await postHttp(Endpoints.createOrder(), data);
-      if (response.statusCode == 201) {
+      if (response.statusCode == 201 || response.statusCode == 200) {
         final parsed = OrderModel.fromJson(response.data);
         handleSuccessWithReturn(parsed);
+        return parsed;  // ✅ Return directly
       } else {
         handleErrorWithReturn('Failed to create order');
+        return null;
       }
     } catch (e) {
       handleErrorWithReturn(e);
+      rethrow;  // ✅ Re-throw so caller can handle
+    }
+  }
+}
+
+class GetOrdersCountRx extends RxResponseInt<int> {
+  GetOrdersCountRx({required super.empty, required super.dataFetcher});
+
+  ValueStream<int> get getOrdersCount => dataFetcher.stream;
+
+  Future<void> fetchCount({bool? isBranchBooking, String? startDate, String? endDate}) async {
+    try {
+      String path = Endpoints.myOrders();
+      List<String> queryParams = [];
+      if (isBranchBooking != null) queryParams.add("is_branch_booking=$isBranchBooking");
+      if (startDate != null) queryParams.add("start_date=$startDate");
+      if (endDate != null) queryParams.add("end_date=$endDate");
+      queryParams.add("page=1");
+      queryParams.add("page_size=1");
+
+      if (queryParams.isNotEmpty) {
+        path += "?${queryParams.join('&')}";
+      }
+
+      Response response = await getHttp(path);
+      if (response.statusCode == 200) {
+        final count = response.data['count'] ?? 0;
+        handleSuccessWithReturn(count);
+      } else {
+        handleErrorWithReturn('Failed to fetch orders count');
+      }
+    } catch (e) {
+      handleErrorWithReturn(e);
+    }
+  }
+}
+
+class GetSamplesCountRx extends RxResponseInt<int> {
+  GetSamplesCountRx({required super.empty, required super.dataFetcher});
+
+  ValueStream<int> get getSamplesCount => dataFetcher.stream;
+
+  Future<void> fetchCount({String? startDate, String? endDate}) async {
+    try {
+      String path = Endpoints.mySampleDistribution();
+      List<String> queryParams = [];
+      if (startDate != null) queryParams.add("start_date=$startDate");
+      if (endDate != null) queryParams.add("end_date=$endDate");
+      queryParams.add("page=1");
+      queryParams.add("page_size=1");
+
+      if (queryParams.isNotEmpty) {
+        path += "?${queryParams.join('&')}";
+      }
+
+      Response response = await getHttp(path);
+      if (response.statusCode == 200) {
+        final count = response.data['count'] ?? response.data.length;
+        if (count is int) {
+          handleSuccessWithReturn(count);
+        } else {
+          handleSuccessWithReturn(0);
+        }
+      } else {
+        handleErrorWithReturn('Failed to fetch samples count');
+      }
+    } catch (e) {
+      handleErrorWithReturn(e);
+    }
+  }
+}
+
+class GetBookingsCountRx extends RxResponseInt<int> {
+  GetBookingsCountRx({required super.empty, required super.dataFetcher});
+
+  ValueStream<int> get getBookingsCount => dataFetcher.stream;
+
+  Future<void> fetchCount({String? startDate, String? endDate}) async {
+    try {
+      String path = Endpoints.myOrders();
+      List<String> queryParams = [];
+      queryParams.add("is_branch_booking=true");
+      if (startDate != null) queryParams.add("start_date=$startDate");
+      if (endDate != null) queryParams.add("end_date=$endDate");
+      queryParams.add("page=1");
+      queryParams.add("page_size=1");
+
+      if (queryParams.isNotEmpty) {
+        path += "?${queryParams.join('&')}";
+      }
+
+      Response response = await getHttp(path);
+      if (response.statusCode == 200) {
+        final count = response.data['count'] ?? 0;
+        handleSuccessWithReturn(count);
+      } else {
+        handleErrorWithReturn('Failed to fetch bookings count');
+      }
+    } catch (e) {
+      handleErrorWithReturn(e);
+    }
+  }
+}
+class DeleteOrderRx extends RxResponseInt<bool> {
+  DeleteOrderRx({required super.empty, required super.dataFetcher});
+
+  ValueStream<bool> get getDeleteStatus => dataFetcher.stream;
+
+  Future<bool> deleteOrder(int orderId) async {
+    try {
+      Response response = await deleteHttp(Endpoints.deleteOrder(orderId));
+      if (response.statusCode == 204 || response.statusCode == 200) {
+        handleSuccessWithReturn(true);
+        return true;
+      } else {
+        handleErrorWithReturn('Failed to delete booking');
+        return false;
+      }
+    } catch (e) {
+      handleErrorWithReturn(e);
+      return false;
     }
   }
 }
