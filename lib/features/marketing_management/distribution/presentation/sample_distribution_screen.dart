@@ -534,7 +534,7 @@ class _SampleDistributionScreenState extends State<SampleDistributionScreen> {
                     return ListTile(
                       title: Text(p.name ?? 'Unknown'),
                       subtitle: Text(
-                        '${p.genericName ?? ''} • \$${p.sellingPrice ?? '0'}',
+                        '${p.genericName ?? ''} • ৳${p.sellingPrice ?? '0'}',
                         style: TextStyle(color: Colors.grey.shade600),
                       ),
                       onTap: () => _selectProduct(p),
@@ -696,14 +696,26 @@ class _SampleDistributionScreenState extends State<SampleDistributionScreen> {
       ),
     );
   }
-
   Widget _buildHistoryList() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text(
-          'Distribution History',
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            const Text(
+              'Distribution History',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            ),
+            IconButton(
+              icon: const Icon(Icons.refresh, size: 20),
+              onPressed: () {
+                getDoctorSamplesRx.fetchMySamples();
+                AppToast.info('Refreshing...');
+              },
+              tooltip: 'Refresh',
+            ),
+          ],
         ),
         const SizedBox(height: 8),
         StreamBuilder<List<DoctorSampleModel>>(
@@ -711,13 +723,49 @@ class _SampleDistributionScreenState extends State<SampleDistributionScreen> {
           builder: (context, snapshot) {
             if (snapshot.connectionState == ConnectionState.waiting &&
                 !snapshot.hasData) {
-              return const Center(child: CircularProgressIndicator());
+              return const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(16),
+                  child: CircularProgressIndicator(),
+                ),
+              );
             }
+
+            if (snapshot.hasError) {
+              return Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  children: [
+                    const Icon(Icons.error_outline, size: 48, color: Colors.red),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Error loading history',
+                      style: TextStyle(color: Colors.grey.shade600),
+                    ),
+                    const SizedBox(height: 8),
+                    ElevatedButton(
+                      onPressed: () => getDoctorSamplesRx.fetchMySamples(),
+                      child: const Text('Retry'),
+                    ),
+                  ],
+                ),
+              );
+            }
+
             final samples = snapshot.data ?? [];
             if (samples.isEmpty) {
-              return const Padding(
-                padding: EdgeInsets.all(16),
-                child: Text('No sample distributions yet.'),
+              return Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  children: [
+                    Icon(Icons.inbox, size: 48, color: Colors.grey.shade400),
+                    const SizedBox(height: 8),
+                    Text(
+                      'No sample distributions yet',
+                      style: TextStyle(color: Colors.grey.shade600),
+                    ),
+                  ],
+                ),
               );
             }
             return ListView.separated(
@@ -735,8 +783,8 @@ class _SampleDistributionScreenState extends State<SampleDistributionScreen> {
                   ),
                   title: Text(s.doctorName ?? 'Unknown Doctor'),
                   subtitle: Text(
-                    '${s.distributionDate ?? ''} • ${s.status ?? ''}'
-                    '\n${s.doctorSpecialty ?? ''}',
+                    '${s.distributionNumber ?? ''} • ${s.distributionDate ?? ''}'
+                        '\n${s.doctorSpecialty ?? ''}',
                     style: TextStyle(color: Colors.grey.shade600, fontSize: 12),
                   ),
                   children: [
@@ -753,40 +801,40 @@ class _SampleDistributionScreenState extends State<SampleDistributionScreen> {
                           const SizedBox(height: 8),
                           itemCount > 0
                               ? ListView.separated(
-                                  shrinkWrap: true,
-                                  physics:
-                                      const NeverScrollableScrollPhysics(),
-                                  itemCount: itemCount,
-                                  separatorBuilder: (_, __) =>
-                                      const Divider(height: 1),
-                                  itemBuilder: (context, i) {
-                                    final item = s.items![i];
-                                    return ListTile(
-                                      title: Text(
-                                          item.productName ?? 'Unknown'),
-                                      subtitle: Text(
-                                        'Batch: ${item.batchNumber ?? ''}',
-                                        style: TextStyle(
-                                            color: Colors.grey.shade600,
-                                            fontSize: 12),
-                                      ),
-                                      trailing: Text(
-                                        'Qty: ${item.quantity ?? 0}',
-                                        style: const TextStyle(
-                                            fontWeight: FontWeight.bold),
-                                      ),
-                                    );
-                                  },
-                                )
-                              : Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                      vertical: 8),
-                                  child: Text(
-                                    'No items in this distribution.',
-                                    style: TextStyle(
-                                        color: Colors.grey.shade500),
-                                  ),
+                            shrinkWrap: true,
+                            physics:
+                            const NeverScrollableScrollPhysics(),
+                            itemCount: itemCount,
+                            separatorBuilder: (_, __) =>
+                            const Divider(height: 1),
+                            itemBuilder: (context, i) {
+                              final item = s.items![i];
+                              return ListTile(
+                                title: Text(
+                                    item.productName ?? 'Unknown'),
+                                subtitle: Text(
+                                  'Batch: ${item.batchNumber ?? ''}',
+                                  style: TextStyle(
+                                      color: Colors.grey.shade600,
+                                      fontSize: 12),
                                 ),
+                                trailing: Text(
+                                  'Qty: ${item.quantity ?? 0}',
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.bold),
+                                ),
+                              );
+                            },
+                          )
+                              : Padding(
+                            padding: const EdgeInsets.symmetric(
+                                vertical: 8),
+                            child: Text(
+                              'No items in this distribution.',
+                              style: TextStyle(
+                                  color: Colors.grey.shade500),
+                            ),
+                          ),
                         ],
                       ),
                     ),

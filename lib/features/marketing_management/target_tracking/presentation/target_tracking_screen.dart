@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:flutter_easyloading/flutter_easyloading.dart';
 import '../../../../networks/api_acess.dart';
 import '../../../../common_wigdets/app_toast.dart';
@@ -168,14 +168,14 @@ class _TargetTrackingScreenState extends State<TargetTrackingScreen>
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             Text(
-                              'Achieved: \$${overallAchieved.toStringAsFixed(0)}',
+                              'Achieved: ৳${overallAchieved.toStringAsFixed(0)}',
                               style: const TextStyle(
                                 color: Colors.green,
                                 fontWeight: FontWeight.bold,
                               ),
                             ),
                             Text(
-                              'Target: \$${overallTarget.toStringAsFixed(0)}',
+                              'Target: ৳${overallTarget.toStringAsFixed(0)}',
                               style: const TextStyle(
                                 color: Colors.blue,
                                 fontWeight: FontWeight.bold,
@@ -365,7 +365,7 @@ class _TargetTrackingScreenState extends State<TargetTrackingScreen>
               controller: _amountController,
               keyboardType: TextInputType.number,
               decoration: InputDecoration(
-                labelText: 'Sales Amount Target (\$)',
+                labelText: 'Sales Amount Target (৳)',
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(8),
                 ),

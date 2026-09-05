@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../../provider/marketing_provider.dart';
 
@@ -164,7 +164,7 @@ class _ClientDiscountScreenState extends State<ClientDiscountScreen> {
               style: const TextStyle(fontWeight: FontWeight.bold),
             ),
             subtitle: Text(
-              '${record.discountType}: ${record.discountType == 'Percentage' ? '${record.value}%' : '\$${record.value}'}',
+              '${record.discountType}: ${record.discountType == 'Percentage' ? '${record.value}%' : '৳${record.value}'}',
             ),
             trailing: Text(
               '${record.date.day}/${record.date.month}/${record.date.year}',

@@ -2,12 +2,22 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_easyloading/flutter_easyloading.dart';
+import 'package:get/get_navigation/src/root/parse_route.dart';
 import '../../../../networks/api_acess.dart';
 import '../../../../common_wigdets/app_toast.dart';
 import '../../../../provider/app_models.dart';
 import 'model/pos_models.dart';
 // ✅ ADD THIS EXPLICIT IMPORT with alias to avoid conflict
 import '../../booking/presentation/model/order_model.dart' as api_models;
+extension IterableExtension<T> on Iterable<T> {
+  T? firstWhereOrNull(bool Function(T) test) {
+    for (var element in this) {
+      if (test(element)) return element;
+    }
+    return null;
+  }
+}
+
 class _PosCartItem {
   final ProductModel product;
   final WarehouseModel warehouse;
@@ -77,10 +87,14 @@ class PosDraft {
 }
 
 class PosScreen extends StatefulWidget {
-  const PosScreen({super.key});
+
+  final Map<String, dynamic>? resumeDraft;
+
+  const PosScreen({super.key, this.resumeDraft});
 
   @override
   State<PosScreen> createState() => _PosScreenState();
+
 }
 
 class _PosScreenState extends State<PosScreen> {
@@ -104,11 +118,6 @@ class _PosScreenState extends State<PosScreen> {
   bool _showCustomerResults = false;
   bool _showProductResults = false;
 
-  @override
-  void initState() {
-    super.initState();
-    getWarehousesRx.fetchWarehouses();
-  }
 
   @override
   void dispose() {
@@ -120,6 +129,157 @@ class _PosScreenState extends State<PosScreen> {
     _discountValueController.dispose();
     super.dispose();
   }
+  @override
+  void initState() {
+    super.initState();
+    print('🔵 POS Screen initState');
+    print('🔵 resumeDraft: ${widget.resumeDraft}');
+
+    getWarehousesRx.fetchWarehouses();
+
+    // Resume draft if provided
+    if (widget.resumeDraft != null) {
+      print('🔵 Scheduling _loadDraftData...');
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        print('🔵 Calling _loadDraftData...');
+        _loadDraftData(widget.resumeDraft!);
+      });
+    }
+  }
+
+
+  void _loadDraftData(Map<String, dynamic> draftData) async {
+    print('🟢 _loadDraftData called');
+
+    try {
+      EasyLoading.show(status: 'Loading draft...');
+
+      // ✅ STEP 1: Wait for warehouses
+      if (_selectedWarehouse == null) {
+        final warehouses = getWarehousesRx.getWarehousesData.valueOrNull ?? [];
+        if (warehouses.isEmpty) {
+          await getWarehousesRx.fetchWarehouses();
+          await Future.delayed(const Duration(milliseconds: 500));
+        }
+        final updatedWarehouses = getWarehousesRx.getWarehousesData.valueOrNull ?? [];
+        if (updatedWarehouses.isNotEmpty) {
+          _selectedWarehouse = updatedWarehouses.first;
+        }
+      }
+
+      // ✅ STEP 2: Load customer (handle BOTH Map and OrderCustomer object)
+      final customerData = draftData['customer'];
+      if (customerData != null) {
+        if (customerData is api_models.OrderCustomer) {
+          // Already an OrderCustomer object - convert to CustomerModel
+          _selectedCustomer = CustomerModel(
+            id: customerData.id,
+            name: customerData.name,
+          );
+          _customerSearchController.text = customerData.name ?? '';
+        } else if (customerData is Map) {
+          // It's a raw map
+          _selectedCustomer = CustomerModel(
+            id: customerData['id'],
+            customerCode: customerData['customerCode'],
+            name: customerData['name'],
+            proprietorName: customerData['proprietorName'],
+            phone: customerData['phone'],
+            address: customerData['address'],
+            customerType: customerData['customerType'],
+          );
+          _customerSearchController.text = customerData['name'] ?? '';
+        }
+      }
+
+      // ✅ STEP 3: Load payment method
+      _paymentMethod = draftData['paymentMethod'] ?? 'CASH';
+
+      // ✅ STEP 4: Load discount
+      final discountType = draftData['discountType'] ?? 'percentage';
+      final discountValue = discountType == 'flat'
+          ? double.tryParse(draftData['discountFlat']?.toString() ?? '0') ?? 0.0
+          : double.tryParse(draftData['discountPercentage']?.toString() ?? '0') ?? 0.0;
+
+      setState(() {
+        _discountType = discountType;
+        _discountValue = discountValue;
+        _discountValueController.text = discountValue.toString();
+      });
+
+      // ✅ STEP 5: Load all products
+      await getProductsRx.fetchProducts();
+      await Future.delayed(const Duration(milliseconds: 500));
+      final allProducts = getProductsRx.getProductsData.valueOrNull ?? [];
+
+      // ✅ STEP 6: Load cart items (handle BOTH Map and OrderItem object)
+      final items = draftData['items'] as List?;
+      if (items != null && items.isNotEmpty && _selectedWarehouse != null) {
+        _cartItems.clear();
+
+        for (var item in items) {
+          int? productId;
+          String batchNumber = '';
+          int quantity = 1;
+          double itemDiscount = 0.0;
+
+          if (item is api_models.OrderItem) {
+            // ✅ It's an OrderItem object - extract fields directly
+            productId = item.product?.id ?? item.productId;
+            batchNumber = item.batchNumber ?? '';
+            quantity = item.quantity ?? 1;
+            itemDiscount = double.tryParse(item.discountPercentage ?? '0') ?? 0.0;
+          } else if (item is Map) {
+            // It's a raw map
+            if (item['product'] != null && item['product'] is Map) {
+              productId = item['product']['id'];
+            } else {
+              productId = item['productId'] is int
+                  ? item['productId']
+                  : int.tryParse(item['productId'].toString());
+            }
+            batchNumber = item['batchNumber']?.toString() ?? '';
+            quantity = item['quantity'] is int
+                ? item['quantity']
+                : int.tryParse(item['quantity'].toString()) ?? 1;
+            itemDiscount = double.tryParse(item['discountPercentage']?.toString() ?? '0') ?? 0.0;
+          }
+
+          if (productId == null) continue;
+
+          // Find product in loaded list
+          final product = allProducts.firstWhere(
+                (p) => p.id == productId,
+            orElse: () => ProductModel(),
+          );
+
+          if (product.id != null) {
+            _cartItems.add(_PosCartItem(
+              product: product,
+              warehouse: _selectedWarehouse!,
+              batchNumber: batchNumber,
+              quantity: quantity,
+              discountPercentage: itemDiscount,
+            ));
+          }
+        }
+      }
+
+      setState(() {});
+      EasyLoading.dismiss();
+
+      if (_cartItems.isNotEmpty) {
+        AppToast.success('Draft loaded: ${_cartItems.length} items');
+      } else {
+        AppToast.info('Draft loaded (customer: ${_selectedCustomer?.name ?? "none"})');
+      }
+    } catch (e) {
+      print('🔴 Error in _loadDraftData: $e');
+      EasyLoading.dismiss();
+      AppToast.error('Failed to load draft: $e');
+    }
+  }
+
 
   void _editItemDiscount(int index) {
     final item = _cartItems[index];
@@ -190,7 +350,7 @@ class _PosScreenState extends State<PosScreen> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'Qty: ${item.quantity} × \$${item.unitPrice
+                        'Qty: ৳{item.quantity} × \৳${item.unitPrice
                             .toStringAsFixed(2)}',
                         style: TextStyle(
                             color: Colors.grey.shade600, fontSize: 12),
@@ -235,16 +395,16 @@ class _PosScreenState extends State<PosScreen> {
                       child: Column(
                         children: [
                           _previewRow('Original:',
-                              '\$${item.grossAmount.toStringAsFixed(2)}'),
+                              '৳${item.grossAmount.toStringAsFixed(2)}'),
                           _previewRow(
                             'Discount:',
-                            '-\$${discountAmount.toStringAsFixed(2)}',
+                            '-৳${discountAmount.toStringAsFixed(2)}',
                             color: Colors.red,
                           ),
                           const Divider(),
                           _previewRow(
                             'Final:',
-                            '\$${finalAmount.toStringAsFixed(2)}',
+                            '৳${finalAmount.toStringAsFixed(2)}',
                             bold: true,
                             color: Colors.green,
                           ),
@@ -765,7 +925,7 @@ class _PosScreenState extends State<PosScreen> {
                             const SizedBox(height: 4),
                             _receiptFinancialRow(
                               'Discount (${_orderDiscountPercentage}%)',
-                              '-\$${_orderDiscountAmount.toStringAsFixed(2)}',
+                              '-৳${_orderDiscountAmount.toStringAsFixed(2)}',
                               color: Colors.red,
                             ),
                             const SizedBox(height: 4),
@@ -786,7 +946,7 @@ class _PosScreenState extends State<PosScreen> {
                                   ),
                                 ),
                                 Text(
-                                  '\$${order.totalAmount ?? '0.00'}',
+                                  '৳${order.totalAmount ?? '0.00'}',
                                   style: TextStyle(
                                     fontSize: 18,
                                     fontWeight: FontWeight.bold,
@@ -882,8 +1042,8 @@ class _PosScreenState extends State<PosScreen> {
           Text(label, style: const TextStyle(fontSize: 14)),
           Text(
             value != null && value.isNotEmpty
-                ? (value.startsWith('\$') ? value : '\$$value')
-                : '\$0.00',
+                ? (value.startsWith('৳') ? value : '৳$value')
+                : '\৳0.00',
             style: TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w600,
@@ -1041,7 +1201,7 @@ class _PosScreenState extends State<PosScreen> {
                     value: _discountType,
                     items: const [
                       DropdownMenuItem(value: 'percentage', child: Text('%')),
-                      DropdownMenuItem(value: 'flat', child: Text('Flat \$')),
+                      DropdownMenuItem(value: 'flat', child: Text('Flat ৳')),
                     ],
                     onChanged: (val) {
                       if (val == null) return;
@@ -1063,7 +1223,7 @@ class _PosScreenState extends State<PosScreen> {
               decoration: InputDecoration(
                 labelText: _discountType == 'percentage'
                     ? 'Discount Percentage'
-                    : 'Discount Amount (\$)',
+                    : 'Discount Amount (৳)',
                 border: const OutlineInputBorder(),
                 prefixIcon: Icon(
                   _discountType == 'percentage' ? Icons.percent : Icons
@@ -1090,14 +1250,14 @@ class _PosScreenState extends State<PosScreen> {
               // Subtotal
               _breakdownRow(
                 'Subtotal (${_cartItems.length} items)',
-                '\$${_subtotal.toStringAsFixed(2)}',
+                '৳${_subtotal.toStringAsFixed(2)}',
               ),
 
               // Item discounts
               if (_totalItemDiscount > 0)
                 _breakdownRow(
                   'Item Discounts',
-                  '-\$${_totalItemDiscount.toStringAsFixed(2)}',
+                  '-৳${_totalItemDiscount.toStringAsFixed(2)}',
                   color: Colors.red,
                 ),
 
@@ -1107,7 +1267,7 @@ class _PosScreenState extends State<PosScreen> {
                   'Order Discount${_discountType == 'percentage'
                       ? ' (${_discountValue.toStringAsFixed(1)}%)'
                       : ''}',
-                  '-\$${_orderDiscountAmount.toStringAsFixed(2)}',
+                  '-৳${_orderDiscountAmount.toStringAsFixed(2)}',
                   color: Colors.red,
                 ),
 
@@ -1115,7 +1275,7 @@ class _PosScreenState extends State<PosScreen> {
               if (_totalVat > 0)
                 _breakdownRow(
                   'VAT',
-                  '+\$${_totalVat.toStringAsFixed(2)}',
+                  '+৳${_totalVat.toStringAsFixed(2)}',
                   color: Colors.blue,
                 ),
 
@@ -1133,7 +1293,7 @@ class _PosScreenState extends State<PosScreen> {
                     ),
                   ),
                   Text(
-                    '\$${_grandTotal.toStringAsFixed(2)}',
+                    '৳${_grandTotal.toStringAsFixed(2)}',
                     style: TextStyle(
                       fontSize: 20,
                       fontWeight: FontWeight.bold,
@@ -1367,7 +1527,7 @@ class _PosScreenState extends State<PosScreen> {
                     return ListTile(
                       title: Text(p.name ?? 'Unknown'),
                       subtitle: Text(
-                        '${p.genericName ?? ''} • \$${p.sellingPrice ?? '0'}',
+                        '${p.genericName ?? ''} • ৳${p.sellingPrice ?? '0'}',
                         style: TextStyle(color: Colors.grey.shade600),
                       ),
                       onTap: () => _selectProduct(p),
@@ -1406,7 +1566,7 @@ class _PosScreenState extends State<PosScreen> {
               style: TextStyle(color: Colors.grey.shade600),
             ),
             const SizedBox(height: 12),
-            Text('Unit Price: \$${price.toStringAsFixed(2)}'),
+            Text('Unit Price: ৳${price.toStringAsFixed(2)}'),
             const SizedBox(height: 12),
             TextField(
               controller: _qtyController,
@@ -1496,7 +1656,7 @@ class _PosScreenState extends State<PosScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Qty: ${item.quantity} × \$${item.unitPrice
+                        'Qty: ${item.quantity} × ৳${item.unitPrice
                             .toStringAsFixed(2)} | Batch: ${item.batchNumber}',
                         style: TextStyle(color: Colors.grey.shade600,
                             fontSize: 12),
@@ -1510,7 +1670,7 @@ class _PosScreenState extends State<PosScreen> {
                             const SizedBox(width: 4),
                             Text(
                               '${item.discountPercentage.toStringAsFixed(
-                                  1)}% off (-\$${item.itemDiscountAmount
+                                  1)}% off (-৳${item.itemDiscountAmount
                                   .toStringAsFixed(2)})',
                               style: TextStyle(
                                 color: Colors.red.shade700,
@@ -1523,7 +1683,7 @@ class _PosScreenState extends State<PosScreen> {
                       ],
                       if (item.vatPercentage > 0)
                         Text(
-                          'VAT ${item.vatPercentage}%: +\$${item.vatAmount
+                          'VAT ${item.vatPercentage}%: +৳${item.vatAmount
                               .toStringAsFixed(2)}',
                           style: TextStyle(color: Colors.grey.shade500,
                               fontSize: 11),
@@ -1542,7 +1702,7 @@ class _PosScreenState extends State<PosScreen> {
                           children: [
                             if (hasDiscount)
                               Text(
-                                '\$${item.grossAmount.toStringAsFixed(2)}',
+                                '৳${item.grossAmount.toStringAsFixed(2)}',
                                 style: TextStyle(
                                   decoration: TextDecoration.lineThrough,
                                   color: Colors.grey,
@@ -1550,7 +1710,7 @@ class _PosScreenState extends State<PosScreen> {
                                 ),
                               ),
                             Text(
-                              '\$${item.netAmount.toStringAsFixed(2)}',
+                              '৳${item.netAmount.toStringAsFixed(2)}',
                               style: const TextStyle(
                                 fontWeight: FontWeight.bold,
                                 fontSize: 15,
@@ -1639,7 +1799,7 @@ class _PosScreenState extends State<PosScreen> {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          '\$${_grandTotal.toStringAsFixed(2)}',
+                          '৳${_grandTotal.toStringAsFixed(2)}',
                           style: TextStyle(
                             fontSize: 22,
                             fontWeight: FontWeight.bold,
@@ -1662,7 +1822,7 @@ class _PosScreenState extends State<PosScreen> {
                             Icon(Icons.local_offer, size: 14, color: Colors.red.shade700),
                             const SizedBox(width: 4),
                             Text(
-                              'You save \$${(_orderDiscountAmount + _totalItemDiscount).toStringAsFixed(2)}',
+                              'You save ৳${(_orderDiscountAmount + _totalItemDiscount).toStringAsFixed(2)}',
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w600,

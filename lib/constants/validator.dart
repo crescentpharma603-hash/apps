@@ -1,4 +1,4 @@
-/// Validates that the value is not empty.
+﻿/// Validates that the value is not empty.
 String? requiredValidator(String? value,
     {String message = 'This field is required'}) {
   if (value == null || value.trim().isEmpty) {
@@ -77,7 +77,7 @@ String? passwordValidatorSpecial(String? value) {
   if (!RegExp(r'\d').hasMatch(value)) {
     return 'Password must contain at least one number';
   }
-  if (!RegExp(r'[!@#\$&*~%^()\-_=+{}[\]|;:<>,.?]').hasMatch(value)) {
+  if (!RegExp(r'[!@#৳&*~%^()\-_=+{}[\]|;:<>,.?]').hasMatch(value)) {
     return 'Password must contain at least one special character';
   }
   return null;

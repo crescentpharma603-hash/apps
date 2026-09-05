@@ -595,7 +595,7 @@ class _ProductBookingScreenState extends State<ProductBookingScreen> {
                     return ListTile(
                       title: Text(p.name ?? 'Unknown'),
                       subtitle: Text(
-                        '${p.genericName ?? ''} • \$${p.sellingPrice ?? '0'}',
+                        '${p.genericName ?? ''} • ৳${p.sellingPrice ?? '0'}',
                         style: TextStyle(color: Colors.grey.shade600),
                       ),
                       onTap: () => _selectProduct(p),
@@ -634,7 +634,7 @@ class _ProductBookingScreenState extends State<ProductBookingScreen> {
               style: TextStyle(color: Colors.grey.shade600),
             ),
             const SizedBox(height: 12),
-            Text('Unit Price: \$${price.toStringAsFixed(2)}'),
+            Text('Unit Price: ৳${price.toStringAsFixed(2)}'),
             const SizedBox(height: 12),
             TextField(
               controller: _qtyController,
@@ -696,7 +696,7 @@ class _ProductBookingScreenState extends State<ProductBookingScreen> {
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text('\$${item.totalPrice.toStringAsFixed(2)}'),
+                      Text('৳${item.totalPrice.toStringAsFixed(2)}'),
                       const SizedBox(width: 8),
                       IconButton(
                         icon: const Icon(Icons.remove_circle,
@@ -714,7 +714,7 @@ class _ProductBookingScreenState extends State<ProductBookingScreen> {
               children: [
                 const Text('Total:',
                     style: TextStyle(fontWeight: FontWeight.bold)),
-                Text('\$${_cartTotal.toStringAsFixed(2)}',
+                Text('৳${_cartTotal.toStringAsFixed(2)}',
                     style: const TextStyle(
                         fontWeight: FontWeight.bold,
                         color: Colors.blue)),

@@ -85,16 +85,27 @@ class GetDoctorSamplesRx extends RxResponseInt<List<DoctorSampleModel>> {
     try {
       Response response = await getHttp(Endpoints.mySampleDistribution());
       if (response.statusCode == 200) {
-        // Assuming it's wrapped in { count: X, results: [] } based on common patterns, 
-        // or a direct list. Let's handle both.
         final data = response.data;
         List<dynamic> results = [];
-        if (data is Map && data.containsKey('results')) {
-          results = data['results'];
+
+        // ✅ Handle ALL possible response formats
+        if (data is Map) {
+          // Try 'data' key first (most common in this API)
+          if (data.containsKey('data') && data['data'] is List) {
+            results = data['data'];
+          } else if (data.containsKey('results') && data['results'] is List) {
+            results = data['results'];
+          } else if (data.containsKey('items') && data['items'] is List) {
+            results = data['items'];
+          }
         } else if (data is List) {
           results = data;
         }
-        
+
+        if (results.isEmpty) {
+          print('⚠️ Warning: No samples found in response. Response: $data');
+        }
+
         final parsed = results.map((e) => DoctorSampleModel.fromJson(e)).toList();
         handleSuccessWithReturn(parsed);
       } else {

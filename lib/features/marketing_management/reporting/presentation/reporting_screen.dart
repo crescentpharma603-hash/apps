@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../../provider/marketing_provider.dart';
 import '../../../../networks/api_acess.dart';
@@ -219,12 +219,12 @@ class _ReportingScreenState extends State<ReportingScreen>
                           children: [
                             _buildStatColumn(
                               'Achieved',
-                              '\$${achieved.toStringAsFixed(0)}',
+                              '৳${achieved.toStringAsFixed(0)}',
                               Colors.green,
                             ),
                             _buildStatColumn(
                               'Target',
-                              '\$${target.toStringAsFixed(0)}',
+                              '৳${target.toStringAsFixed(0)}',
                               Colors.blue,
                             ),
                           ],
@@ -269,7 +269,7 @@ class _ReportingScreenState extends State<ReportingScreen>
                             ),
                             const SizedBox(height: 8),
                             Text(
-                              'Amount: \$${target.actualSalesAmount ?? '0'} / \$${target.targetAmount ?? '0'}',
+                              'Amount: ৳${target.actualSalesAmount ?? '0'} / ৳${target.targetAmount ?? '0'}',
                               style: TextStyle(color: Colors.grey.shade600),
                             ),
                             const SizedBox(height: 12),
@@ -381,12 +381,12 @@ class _ReportingScreenState extends State<ReportingScreen>
                         children: [
                           _buildStatColumn(
                             'Total Achieved',
-                            '\$${(report.performance?.totalAchieved ?? 0).toStringAsFixed(0)}',
+                            '৳${(report.performance?.totalAchieved ?? 0).toStringAsFixed(0)}',
                             Colors.green,
                           ),
                           _buildStatColumn(
                             'Total Target',
-                            '\$${(report.performance?.totalTarget ?? 0).toStringAsFixed(0)}',
+                            '৳${(report.performance?.totalTarget ?? 0).toStringAsFixed(0)}',
                             Colors.blue,
                           ),
                         ],
@@ -449,14 +449,14 @@ class _ReportingScreenState extends State<ReportingScreen>
                       style: const TextStyle(fontWeight: FontWeight.w600),
                     ),
                     subtitle: Text(
-                      'Target: \$${(item.targetAmount ?? 0).toStringAsFixed(0)}',
+                      'Target: ৳${(item.targetAmount ?? 0).toStringAsFixed(0)}',
                     ),
                     trailing: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
                         Text(
-                          '\$${(item.achievedAmount ?? 0).toStringAsFixed(0)}',
+                          '৳${(item.achievedAmount ?? 0).toStringAsFixed(0)}',
                           style: const TextStyle(
                             color: Colors.green,
                             fontWeight: FontWeight.bold,

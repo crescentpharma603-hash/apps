@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_easyloading/flutter_easyloading.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -376,8 +376,8 @@ class _MarketingDashboardScreenState extends State<MarketingDashboardScreen> {
                                 Row(
                                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                   children: [
-                                    _buildStatItem('Total Sales', '\$${totalSales.toStringAsFixed(2)}'),
-                                    _buildStatItem('Commission', '\$${commission.toStringAsFixed(2)}'),
+                                    _buildStatItem('Total Sales', '৳${totalSales.toStringAsFixed(2)}'),
+                                    _buildStatItem('Commission', '৳${commission.toStringAsFixed(2)}'),
                                   ],
                                 ),
                               ],

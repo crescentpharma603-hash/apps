@@ -1,5 +1,6 @@
 ﻿import 'package:flutter/material.dart';
 import 'package:flutter_easyloading/flutter_easyloading.dart';
+import 'package:marketing_apps/features/marketing_management/pos/presentation/pos_screen.dart';
 import '../../../../networks/api_acess.dart';
 import '../../../../common_wigdets/app_toast.dart';
 import '../../booking/presentation/model/order_model.dart';
@@ -85,7 +86,6 @@ class _DraftsScreenState extends State<DraftsScreen> {
       }
     }
   }
-
   void _showDraftDetails(OrderModel draft) {
     showModalBottomSheet(
       context: context,
@@ -167,13 +167,13 @@ class _DraftsScreenState extends State<DraftsScreen> {
                   ...draft.items!.map((item) => Card(
                     margin: const EdgeInsets.only(bottom: 8),
                     child: ListTile(
-                      title: Text(item.productName ?? 'Product #${item.productId}'),
+                      title: Text(item.product?.name ?? 'Product #${item.product?.id}'),
                       subtitle: Text(
-                        'Qty: ${item.quantity} × \$${item.unitPrice ?? '0'}'
+                        'Qty: ${item.quantity} × ৳${item.unitPrice ?? '0'}'
                             '\nBatch: ${item.batchNumber ?? 'N/A'}',
                       ),
                       trailing: Text(
-                        '\$${item.totalPrice ?? '0'}',
+                        '৳${item.totalPrice ?? '0'}',
                         style: const TextStyle(fontWeight: FontWeight.bold),
                       ),
                     ),
@@ -193,20 +193,57 @@ class _DraftsScreenState extends State<DraftsScreen> {
                     color: Colors.green.shade50,
                     borderRadius: BorderRadius.circular(8),
                   ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  child: Column(
                     children: [
-                      const Text(
-                        'Total Amount',
-                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text('Subtotal', style: TextStyle(fontSize: 14)),
+                          Text(
+                            '৳${draft.subtotal ?? '0'}',
+                            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                          ),
+                        ],
                       ),
-                      Text(
-                        '\$${draft.totalAmount ?? '0'}',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.green.shade700,
-                        ),
+                      const SizedBox(height: 4),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text('Discount', style: TextStyle(fontSize: 14)),
+                          Text(
+                            '-৳${draft.discountFlat ?? '0'}',
+                            style: const TextStyle(fontSize: 14, color: Colors.red),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text('VAT', style: TextStyle(fontSize: 14)),
+                          Text(
+                            '৳${draft.taxAmount ?? '0'}',
+                            style: const TextStyle(fontSize: 14, color: Colors.blue),
+                          ),
+                        ],
+                      ),
+                      const Divider(height: 16),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text(
+                            'Total Amount',
+                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                          ),
+                          Text(
+                            '৳${draft.totalAmount ?? '0'}',
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.green.shade700,
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
@@ -232,10 +269,7 @@ class _DraftsScreenState extends State<DraftsScreen> {
                       child: ElevatedButton.icon(
                         onPressed: () {
                           Navigator.pop(ctx);
-                          AppToast.info(
-                            'Resume feature: Draft details shown. '
-                                'Full cart reconstruction coming in next update.',
-                          );
+                          _resumeDraft(draft);  // ← Make sure this is NOT the "coming soon" toast
                         },
                         icon: const Icon(Icons.edit, color: Colors.white),
                         label: const Text('Resume', style: TextStyle(color: Colors.white)),
@@ -254,6 +288,52 @@ class _DraftsScreenState extends State<DraftsScreen> {
     );
   }
 
+  Future<void> _resumeDraft(OrderModel draft) async {
+    print('🔵 _resumeDraft called');
+    print('🔵 Draft: ${draft.orderNumber}');
+    print('🔵 Items count: ${draft.items?.length ?? 0}');
+
+    if (draft.items == null || draft.items!.isEmpty) {
+      AppToast.error('This draft has no items');
+      return;
+    }
+
+    EasyLoading.show(status: 'Loading draft...');
+
+    try {
+      final draftData = {
+        'customer': draft.customer,
+        'items': draft.items ?? [],
+        'paymentMethod': draft.paymentMethod ?? 'CASH',
+        'discountPercentage': draft.discountPercentage ?? '0.00',
+        'discountFlat': draft.discountFlat ?? '0.00',
+        'discountType': draft.discountFlat != null && draft.discountFlat != '0.00' ? 'flat' : 'percentage',
+        'notes': draft.notes ?? '',
+      };
+
+      print('🔵 Draft data prepared:');
+      print('🔵 - Customer: ${draftData['customer']}');
+      print('🔵 - Items: ${(draftData['items'] as List).length}');
+      print('🔵 - Payment: ${draftData['paymentMethod']}');
+
+      EasyLoading.dismiss();
+
+      print('🔵 Navigating to POS...');
+
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => PosScreen(resumeDraft: draftData),
+        ),
+      );
+
+      print('🔵 Navigation completed');
+    } catch (e) {
+      print('🔴 Error in _resumeDraft: $e');
+      EasyLoading.dismiss();
+      AppToast.error('Failed to load draft: $e');
+    }
+  }
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -350,7 +430,7 @@ class _DraftsScreenState extends State<DraftsScreen> {
                         crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
                           Text(
-                            '\$${draft.totalAmount ?? '0'}',
+                            '৳${draft.totalAmount ?? '0'}',
                             style: const TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: 16,

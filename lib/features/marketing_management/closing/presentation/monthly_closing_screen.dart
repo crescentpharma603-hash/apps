@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:flutter_easyloading/flutter_easyloading.dart';
 import '../../../../networks/api_acess.dart';
 import 'model/closing_model.dart';
@@ -191,17 +191,17 @@ class _MonthlyClosingScreenState extends State<MonthlyClosingScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceEvenly,
             children: [
-              _buildSummaryBox('Total Sales', '\$$totalSales', Colors.blue),
+              _buildSummaryBox('Total Sales', '৳$totalSales', Colors.blue),
               _buildSummaryBox(
                 'Total Collections',
-                '\$$totalCollections',
+                '৳$totalCollections',
                 Colors.green,
               ),
             ],
           ),
           const SizedBox(height: 10),
           Text(
-            'Remaining Dues: \$$totalDue',
+            'Remaining Dues: ৳$totalDue',
             style: const TextStyle(
               color: Colors.redAccent,
               fontWeight: FontWeight.bold,
@@ -274,7 +274,7 @@ class _MonthlyClosingScreenState extends State<MonthlyClosingScreen> {
             ),
           ),
           Text(
-            '\$$outstanding',
+            '৳$outstanding',
             style: const TextStyle(
               fontWeight: FontWeight.bold,
               fontSize: 16,
@@ -316,9 +316,9 @@ class _MonthlyClosingScreenState extends State<MonthlyClosingScreen> {
               style: const TextStyle(fontWeight: FontWeight.bold),
             ),
             subtitle: Text(
-              'Sales: \$${day.dailySalesAmount ?? '0'}'
+              'Sales: ৳${day.dailySalesAmount ?? '0'}'
               '  •  Invoices: ${day.invoicesCount ?? 0}'
-              '  •  Cumulative: \$${day.cumulativeSalesAmount ?? '0'}',
+              '  •  Cumulative: ৳${day.cumulativeSalesAmount ?? '0'}',
               style: TextStyle(color: Colors.grey.shade600, fontSize: 12),
             ),
             children: [
@@ -344,7 +344,7 @@ class _MonthlyClosingScreenState extends State<MonthlyClosingScreen> {
                       ),
                     ),
                     trailing: Text(
-                      '\$${invoice['totalAmount']?.toString() ?? '0'}',
+                      '৳${invoice['totalAmount']?.toString() ?? '0'}',
                       style: const TextStyle(
                         fontWeight: FontWeight.bold,
                         color: Colors.blue,
@@ -361,7 +361,7 @@ class _MonthlyClosingScreenState extends State<MonthlyClosingScreen> {
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
                   child: Text(
-                    'Cumulative Sales: \$${day.cumulativeSalesAmount ?? '0'}',
+                    'Cumulative Sales: ৳${day.cumulativeSalesAmount ?? '0'}',
                     style: TextStyle(
                       color: Colors.blue.shade700,
                       fontWeight: FontWeight.w600,
@@ -403,9 +403,9 @@ class _MonthlyClosingScreenState extends State<MonthlyClosingScreen> {
               style: const TextStyle(fontWeight: FontWeight.bold),
             ),
             subtitle: Text(
-              'Collections: \$${day.dailyCollectionsAmount ?? '0'}'
+              'Collections: ৳${day.dailyCollectionsAmount ?? '0'}'
               '  •  Receipts: ${day.receiptsCount ?? 0}'
-              '  •  Cumulative: \$${day.cumulativeCollectionsAmount ?? '0'}',
+              '  •  Cumulative: ৳${day.cumulativeCollectionsAmount ?? '0'}',
               style: TextStyle(color: Colors.grey.shade600, fontSize: 12),
             ),
             children: [
@@ -433,7 +433,7 @@ class _MonthlyClosingScreenState extends State<MonthlyClosingScreen> {
                       ),
                     ),
                     trailing: Text(
-                      '\$${collection['amount']?.toString() ?? '0'}',
+                      '৳${collection['amount']?.toString() ?? '0'}',
                       style: const TextStyle(
                         fontWeight: FontWeight.bold,
                         color: Colors.green,
@@ -450,7 +450,7 @@ class _MonthlyClosingScreenState extends State<MonthlyClosingScreen> {
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
                   child: Text(
-                    'Cumulative Collections: \$${day.cumulativeCollectionsAmount ?? '0'}',
+                    'Cumulative Collections: ৳${day.cumulativeCollectionsAmount ?? '0'}',
                     style: TextStyle(
                       color: Colors.green.shade700,
                       fontWeight: FontWeight.w600,
