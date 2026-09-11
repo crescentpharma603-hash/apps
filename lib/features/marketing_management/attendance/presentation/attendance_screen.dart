@@ -22,15 +22,30 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
   TodayAttendanceModel? _todayAttendance;
   AttendanceSummaryModel? _monthlySummary;
   Position? _currentPosition;
-  bool _isWithinGeofence = false;
   String _locationStatus = 'Fetching location...';
   final flutter_map.MapController _mapController = flutter_map.MapController();
   DateTime _selectedMonth = DateTime.now();
+
+  // ✅ Track stream subscriptions to cancel in dispose
+  StreamSubscription? _officeSub;
+  StreamSubscription? _todaySub;
+  StreamSubscription? _summarySub;
+
+  // ✅ Loading state to prevent double-taps
+  bool _isProcessing = false;
 
   @override
   void initState() {
     super.initState();
     _initializeScreen();
+  }
+
+  @override
+  void dispose() {
+    _officeSub?.cancel();
+    _todaySub?.cancel();
+    _summarySub?.cancel();
+    super.dispose();
   }
 
   Future<void> _initializeScreen() async {
@@ -43,10 +58,12 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
   }
 
   Future<Position?> _getCurrentLocation() async {
+    if (!mounted) return null;
+
     try {
       bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
       if (!serviceEnabled) {
-        setState(() => _locationStatus = 'GPS disabled');
+        if (mounted) setState(() => _locationStatus = 'GPS disabled');
         return null;
       }
 
@@ -54,12 +71,12 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
       if (permission == LocationPermission.denied) {
         permission = await Geolocator.requestPermission();
         if (permission == LocationPermission.denied) {
-          setState(() => _locationStatus = 'Location permission denied');
+          if (mounted) setState(() => _locationStatus = 'Location permission denied');
           return null;
         }
       }
       if (permission == LocationPermission.deniedForever) {
-        setState(() => _locationStatus = 'Location permission permanently denied');
+        if (mounted) setState(() => _locationStatus = 'Location permission permanently denied');
         return null;
       }
 
@@ -68,123 +85,259 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
         timeLimit: const Duration(seconds: 10),
       );
 
-      setState(() {
-        _currentPosition = position;
-        _locationStatus = 'Location updated';
-      });
+      if (mounted) {
+        setState(() {
+          _currentPosition = position;
+          _locationStatus = 'Location updated';
+        });
+        _mapController.move(
+          latlong2.LatLng(position.latitude, position.longitude),
+          15.0,
+        );
+      }
 
-      _validateGeofence(position);
       return position;
     } on TimeoutException {
-      setState(() => _locationStatus = 'Location timeout');
+      if (mounted) setState(() => _locationStatus = 'Location timeout');
     } catch (e) {
-      setState(() => _locationStatus = 'Location error');
+      if (mounted) setState(() => _locationStatus = 'Location error');
     }
     return null;
   }
 
-  void _validateGeofence(Position position) {
-    if (_officeLocations.isEmpty) {
-      setState(() => _isWithinGeofence = true);
-      return;
-    }
-
-    bool within = false;
-    for (var office in _officeLocations) {
-      if (office.latitude != null && office.longitude != null && office.radiusMeters != null) {
-        double distance = Geolocator.distanceBetween(
-          position.latitude,
-          position.longitude,
-          office.latitude!,
-          office.longitude!,
-        );
-        if (distance <= office.radiusMeters!) {
-          within = true;
-          break;
-        }
-      }
-    }
-    setState(() => _isWithinGeofence = within);
-  }
-
   Future<void> _fetchOfficeLocations() async {
+    _officeSub?.cancel();
     await getOfficeLocationsRx.fetchOfficeLocations();
-    getOfficeLocationsRx.getOfficeLocations.listen(
-      (locations) => setState(() => _officeLocations = locations),
-      onError: (_) => setState(() => _officeLocations = []),
+    _officeSub = getOfficeLocationsRx.getOfficeLocations.listen(
+          (locations) {
+        if (mounted) setState(() => _officeLocations = locations);
+      },
+      onError: (_) {
+        if (mounted) setState(() => _officeLocations = []);
+      },
     );
   }
 
   Future<void> _fetchTodayAttendance() async {
+    _todaySub?.cancel();
     await getTodayAttendanceRx.fetchToday();
-    getTodayAttendanceRx.getTodayAttendance.listen(
-      (attendance) => setState(() => _todayAttendance = attendance),
-      onError: (_) => setState(() => _todayAttendance = null),
+    _todaySub = getTodayAttendanceRx.getTodayAttendance.listen(
+          (attendance) {
+        if (mounted) setState(() => _todayAttendance = attendance);
+      },
+      onError: (_) {
+        if (mounted) setState(() => _todayAttendance = null);
+      },
     );
   }
 
   Future<void> _fetchMonthlySummary() async {
+    _summarySub?.cancel();
     await getAttendanceSummaryRx.fetchSummary(_selectedMonth.month, _selectedMonth.year);
-    getAttendanceSummaryRx.getSummary.listen(
-      (summary) => setState(() => _monthlySummary = summary),
-      onError: (_) => setState(() => _monthlySummary = null),
+    _summarySub = getAttendanceSummaryRx.getSummary.listen(
+          (summary) {
+        if (mounted) setState(() => _monthlySummary = summary);
+      },
+      onError: (_) {
+        if (mounted) setState(() => _monthlySummary = null);
+      },
     );
   }
 
+  bool get _isCheckedIn {
+    if (_todayAttendance != null) {
+      return _todayAttendance!.hasCheckedIn == true &&
+          _todayAttendance!.checkOutTime == null;
+    }
+    return false;
+  }
+
+  bool get _isCompleted {
+    return _todayAttendance?.hasCheckedIn == true &&
+        _todayAttendance?.checkOutTime != null;
+  }
+
   void _onCheckInCheckOut(MarketingProvider provider) async {
-    if (!_isWithinGeofence) {
-      AppToast.error('You are not within office area');
+    if (_isProcessing) return;
+
+    if (_isCompleted) {
+      AppToast.info('You have already completed attendance for today');
       return;
     }
+
+    if (_isCheckedIn) {
+      final shouldProceed = await _showCheckoutConfirmationDialog();
+      if (shouldProceed != true) return;
+    }
+
+    setState(() => _isProcessing = true);
 
     Position? position = await _getCurrentLocation();
     if (position == null) {
       AppToast.error('Unable to get location. Please try again.');
+      if (mounted) setState(() => _isProcessing = false);
       return;
     }
 
     try {
-      EasyLoading.show(status: provider.isCheckedIn ? 'Checking out...' : 'Checking in...');
-      if (!provider.isCheckedIn) {
-        int shiftId = provider.selectedShift.contains('Morning') ? 1 : 2;
+      final action = _isCheckedIn ? 'Checking out...' : 'Checking in...';
+      EasyLoading.show(status: action);
 
-        final response = await postCheckInRx.checkIn({
-          "latitude": position.latitude,
-          "longitude": position.longitude,
-          "shift": shiftId,
-          "checkInMethod": "GPS",
-          "checkInLocationName": "GPS Location",
-          "notes": "On-time arrival"
-        });
+      int shiftId = provider.selectedShift.contains('Morning') ? 1 : 2;
 
-        if (response != null && response.id != null) {
+      final data = {
+        "latitude": position.latitude,
+        "longitude": position.longitude,
+        "shift": shiftId,
+        "check_in_method": "GPS",
+        "checkInLocationName": "GPS Location",
+        "notes": _isCheckedIn ? "End of shift" : "On-time arrival"
+      };
+
+      final response = await postAttendanceRx.toggleAttendance(data);
+
+      EasyLoading.dismiss();
+
+      if (response != null && response.id != null) {
+        if (_isCheckedIn) {
+          provider.setCurrentAttendanceId(0);
+          if (provider.isCheckedIn) provider.toggleCheckIn();
+          AppToast.success('Checked Out Successfully!');
+        } else {
           provider.setCurrentAttendanceId(response.id!);
           provider.toggleCheckIn();
           AppToast.success('Checked In Successfully!');
         }
+        _fetchTodayAttendance();
       } else {
-        int activeId = provider.currentAttendanceId ?? 0;
-        if (activeId == 0) {
-          AppToast.error("No active shift found. Please check in first.");
-          return;
-        }
-
-        await postCheckOutRx.checkOut(activeId, {
-          "latitude": position.latitude,
-          "longitude": position.longitude,
-          "checkOutLocationName": "GPS Location",
-          "notes": "End of day"
-        });
-
-        provider.setCurrentAttendanceId(0);
-        provider.toggleCheckIn();
-        AppToast.success('Checked Out Successfully!');
+        AppToast.error('Unable to record attendance. Please try again.');
+        _fetchTodayAttendance();
       }
     } catch (e) {
-      // Handled by Rx
+      EasyLoading.dismiss();
+      print('Attendance error: $e');
+      AppToast.error('Failed to record attendance');
+      _fetchTodayAttendance();
     } finally {
       EasyLoading.dismiss();
+      if (mounted) setState(() => _isProcessing = false);
     }
+  }
+
+  Future<bool?> _showCheckoutConfirmationDialog() async {
+    String timeWorked = 'Unknown';
+    if (_todayAttendance?.checkInTime != null) {
+      try {
+        final checkInDateTime = DateTime.parse(_todayAttendance!.checkInTime!).toLocal();
+        final now = DateTime.now();
+        final duration = now.difference(checkInDateTime);
+        final hours = duration.inHours;
+        final minutes = duration.inMinutes % 60;
+        timeWorked = '${hours}h ${minutes}m';
+      } catch (e) {
+        timeWorked = 'Unable to calculate';
+      }
+    }
+
+    final reasonController = TextEditingController();
+
+    return showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: Row(
+            children: [
+              Icon(Icons.warning_amber_rounded, color: Colors.orange.shade700, size: 28),
+              const SizedBox(width: 8),
+              const Expanded(child: Text('Confirm Check Out')),
+            ],
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Colors.orange.shade50,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: Colors.orange.shade200),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(Icons.schedule, size: 20, color: Colors.orange.shade700),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Time Worked: $timeWorked',
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.orange.shade900,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (_todayAttendance?.checkInTime != null) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          'Checked in at: ${_formatTime(_todayAttendance!.checkInTime!)}',
+                          style: TextStyle(fontSize: 13, color: Colors.grey.shade700),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                const Text(
+                  'Are you sure you want to check out?',
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: reasonController,
+                  maxLines: 2,
+                  decoration: InputDecoration(
+                    labelText: 'Reason for checkout (optional)',
+                    hintText: 'e.g., End of shift, Personal emergency',
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    prefixIcon: const Icon(Icons.note_alt),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                final provider = context.read<MarketingProvider>();
+                if (reasonController.text.trim().isNotEmpty) {
+                  provider.setCheckoutReason(reasonController.text.trim());
+                }
+                Navigator.pop(ctx, true);
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.orange,
+                foregroundColor: Colors.white,
+              ),
+              child: const Text('Check Out'),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
@@ -192,14 +345,16 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     final primaryColor = Theme.of(context).primaryColor;
     final provider = context.watch<MarketingProvider>();
 
-    bool isCheckedIn = _todayAttendance?.isCheckedIn ?? provider.isCheckedIn;
-    String statusText = 'Ready to Check-in';
-    if (_todayAttendance?.isCheckedOut ?? false) {
-      statusText = 'Checked Out';
-    } else if (_todayAttendance?.isCheckedIn ?? false) {
+    final isCheckedIn = _isCheckedIn;
+    final isCompleted = _isCompleted;
+
+    String statusText;
+    if (isCompleted) {
+      statusText = 'Completed for Today';
+    } else if (isCheckedIn) {
       statusText = 'Checked In';
-    } else if (provider.isCheckedIn) {
-      statusText = 'Checked In';
+    } else {
+      statusText = 'Ready to Check-in';
     }
 
     return Scaffold(
@@ -217,6 +372,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
       body: RefreshIndicator(
         onRefresh: _initializeScreen,
         child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.all(24.0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -225,11 +381,11 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
               const SizedBox(height: 16),
               _buildGpsStatusCard(primaryColor),
               const SizedBox(height: 16),
-              _buildTodayStatusCard(primaryColor, isCheckedIn, statusText, provider),
+              _buildTodayStatusCard(primaryColor, isCheckedIn, isCompleted, statusText),
               const SizedBox(height: 16),
               _buildMonthlySummaryCard(primaryColor),
               const SizedBox(height: 32),
-              _buildCheckInButton(primaryColor, provider, isCheckedIn),
+              _buildCheckInButton(primaryColor, isCheckedIn, isCompleted),
               const SizedBox(height: 32),
               _buildLocationMap(primaryColor),
             ],
@@ -296,9 +452,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
   }
 
   Widget _buildGpsStatusCard(Color primaryColor) {
-    Color statusColor = _isWithinGeofence ? Colors.green : Colors.red;
-    String statusLabel = _isWithinGeofence ? 'Within office area' : 'Outside office area';
-    IconData statusIcon = _isWithinGeofence ? Icons.check_circle_rounded : Icons.cancel_rounded;
+    final hasLocation = _currentPosition != null;
 
     return Container(
       decoration: BoxDecoration(
@@ -332,7 +486,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
               ],
             ),
             child: Icon(
-              Icons.location_on_rounded,
+              hasLocation ? Icons.location_on_rounded : Icons.location_off_rounded,
               color: primaryColor,
               size: 28,
             ),
@@ -349,18 +503,25 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                     fontSize: 14,
                     color: Colors.black87,
                   ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  statusLabel,
-                  style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
+                  hasLocation
+                      ? '${_currentPosition!.latitude.toStringAsFixed(6)}, ${_currentPosition!.longitude.toStringAsFixed(6)}'
+                      : 'GPS location not available',
+                  style: TextStyle(color: Colors.grey.shade600, fontSize: 12),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ],
             ),
           ),
+          const SizedBox(width: 8),
           Icon(
-            statusIcon,
-            color: statusColor,
+            hasLocation ? Icons.check_circle_rounded : Icons.error_rounded,
+            color: hasLocation ? Colors.green : Colors.orange,
             size: 28,
           ),
         ],
@@ -368,7 +529,21 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     );
   }
 
-  Widget _buildTodayStatusCard(Color primaryColor, bool isCheckedIn, String statusText, MarketingProvider provider) {
+  Widget _buildTodayStatusCard(Color primaryColor, bool isCheckedIn, bool isCompleted, String statusText) {
+    IconData statusIcon;
+    Color statusColor;
+
+    if (isCompleted) {
+      statusIcon = Icons.check_circle_outline;
+      statusColor = Colors.blue;
+    } else if (isCheckedIn) {
+      statusIcon = Icons.check_circle;
+      statusColor = Colors.teal;
+    } else {
+      statusIcon = Icons.schedule;
+      statusColor = primaryColor;
+    }
+
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
@@ -387,14 +562,10 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: isCheckedIn ? Colors.teal.withValues(alpha: 0.1) : primaryColor.withValues(alpha: 0.1),
+              color: statusColor.withValues(alpha: 0.1),
               shape: BoxShape.circle,
             ),
-            child: Icon(
-              isCheckedIn ? Icons.check_circle : Icons.schedule,
-              color: isCheckedIn ? Colors.teal : primaryColor,
-              size: 28,
-            ),
+            child: Icon(statusIcon, color: statusColor, size: 28),
           ),
           const SizedBox(width: 16),
           Expanded(
@@ -408,17 +579,23 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                     fontSize: 16,
                     color: Colors.black87,
                   ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
                 const SizedBox(height: 4),
-                Text(
-                  _todayAttendance?.checkInTime != null
-                      ? 'In: ${_todayAttendance!.checkInTime}'
-                      : (isCheckedIn ? provider.checkInTime : 'No check-in today'),
-                  style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
-                ),
+                if (_todayAttendance?.checkInTime != null)
+                  Text(
+                    'In: ${_formatTime(_todayAttendance!.checkInTime!)}',
+                    style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
+                  )
+                else
+                  Text(
+                    'No check-in today',
+                    style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
+                  ),
                 if (_todayAttendance?.checkOutTime != null)
                   Text(
-                    'Out: ${_todayAttendance!.checkOutTime}',
+                    'Out: ${_formatTime(_todayAttendance!.checkOutTime!)}',
                     style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
                   ),
               ],
@@ -427,6 +604,19 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
         ],
       ),
     );
+  }
+
+  String _formatTime(String isoTime) {
+    try {
+      final dateTime = DateTime.parse(isoTime).toLocal();
+      final hour = dateTime.hour;
+      final minute = dateTime.minute.toString().padLeft(2, '0');
+      final period = hour >= 12 ? 'PM' : 'AM';
+      final displayHour = hour > 12 ? hour - 12 : (hour == 0 ? 12 : hour);
+      return '$displayHour:$minute $period';
+    } catch (e) {
+      return isoTime;
+    }
   }
 
   Widget _buildMonthlySummaryCard(Color primaryColor) {
@@ -457,17 +647,22 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // ✅ FIX: Use Row with Expanded to prevent overflow
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                'Monthly Summary',
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: Colors.grey.shade600,
+              Expanded(
+                child: Text(
+                  'Monthly Summary',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.grey.shade600,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
+              const SizedBox(width: 8),
               TextButton.icon(
                 onPressed: () async {
                   final picked = await showDatePicker(
@@ -490,10 +685,15 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                     _fetchMonthlySummary();
                   }
                 },
-                icon: Icon(Icons.calendar_month, size: 18, color: primaryColor),
+                icon: Icon(Icons.calendar_month, size: 16, color: primaryColor),
                 label: Text(
                   '${_selectedMonth.year}-${_selectedMonth.month.toString().padLeft(2, '0')}',
-                  style: TextStyle(color: primaryColor),
+                  style: TextStyle(color: primaryColor, fontSize: 13),
+                ),
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
               ),
             ],
@@ -534,29 +734,36 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     );
   }
 
-  Widget _buildCheckInButton(Color primaryColor, MarketingProvider provider, bool isCheckedIn) {
+  Widget _buildCheckInButton(Color primaryColor, bool isCheckedIn, bool isCompleted) {
     return Column(
       children: [
         HoldToConfirmButton(
-          isComplete: isCheckedIn,
+          isComplete: isCompleted,
+          isActive: isCheckedIn,
+          isProcessing: _isProcessing,
           primaryColor: primaryColor,
-          onConfirm: () => _onCheckInCheckOut(provider),
+          onConfirm: () {
+            final provider = context.read<MarketingProvider>();
+            _onCheckInCheckOut(provider);
+          },
         ),
         const SizedBox(height: 32),
         Text(
-          isCheckedIn ? 'Checked In' : 'Ready to Check-in',
+          isCompleted
+              ? 'Attendance Completed'
+              : (isCheckedIn ? 'Hold to Check Out' : 'Hold to Check In'),
           style: TextStyle(
             fontSize: 20,
             fontWeight: FontWeight.bold,
-            color: isCheckedIn ? Colors.teal : primaryColor,
+            color: isCompleted
+                ? Colors.blue
+                : (isCheckedIn ? Colors.orange : primaryColor),
           ),
         ),
-        if (isCheckedIn) ...[
+        if (isCheckedIn && _todayAttendance?.checkInTime != null) ...[
           const SizedBox(height: 8),
           Text(
-            _todayAttendance?.checkInTime != null
-                ? 'Checked in at ${_todayAttendance!.checkInTime}'
-                : provider.checkInTime,
+            'Checked in at ${_formatTime(_todayAttendance!.checkInTime!)}',
             style: TextStyle(
               fontSize: 15,
               fontWeight: FontWeight.w500,
@@ -579,7 +786,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     }
 
     return Container(
-      height: 200,
+      height: 250,
       width: double.infinity,
       decoration: BoxDecoration(
         color: Colors.white,
@@ -595,66 +802,57 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(16),
-        child: Stack(
+        child: flutter_map.FlutterMap(
+          mapController: _mapController,
+          options: flutter_map.MapOptions(
+            initialCenter: center,
+            initialZoom: 15.0,
+          ),
           children: [
-            flutter_map.FlutterMap(
-              mapController: _mapController,
-              options: flutter_map.MapOptions(
-                initialCenter: center,
-                initialZoom: 15.0,
-                interactionOptions: const flutter_map.InteractionOptions(
-                  flags: flutter_map.InteractiveFlag.none,
-                ),
-              ),
-              children: [
-                flutter_map.TileLayer(
-                  urlTemplate: 'https://basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png',
-                  userAgentPackageName: 'com.laptopheaven.marketing_apps',
-                ),
-                flutter_map.MarkerLayer(
-                  markers: [
-                    if (_officeLocations.isNotEmpty)
-                      ..._officeLocations.where((o) => o.latitude != null).map((office) {
-                        return flutter_map.Marker(
-                          point: latlong2.LatLng(office.latitude!, office.longitude!),
-                          width: 40,
-                          height: 40,
-                          child: Icon(
-                            Icons.location_on,
-                            color: Colors.redAccent,
-                            size: 40,
-                          ),
-                        );
-                      }),
-                    if (_currentPosition != null)
-                      flutter_map.Marker(
-                        point: latlong2.LatLng(_currentPosition!.latitude, _currentPosition!.longitude),
-                        width: 40,
-                        height: 40,
-                        child: Icon(
-                          Icons.navigation,
-                          color: Colors.blueAccent,
-                          size: 40,
-                        ),
-                      ),
-                  ],
-                ),
-              ],
+            flutter_map.TileLayer(
+              urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+              userAgentPackageName: 'com.example.marketing_apps',
             ),
-            Positioned(
-              bottom: 0,
-              left: 0,
-              right: 0,
-              child: Container(
-                height: 40,
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [Colors.white, Colors.white.withValues(alpha: 0.0)],
-                    begin: Alignment.bottomCenter,
-                    end: Alignment.topCenter,
+            flutter_map.MarkerLayer(
+              markers: [
+                ..._officeLocations.where((o) => o.latitude != null).map((office) {
+                  return flutter_map.Marker(
+                    point: latlong2.LatLng(office.latitude!, office.longitude!),
+                    width: 40,
+                    height: 40,
+                    child: const Icon(
+                      Icons.business,
+                      color: Colors.redAccent,
+                      size: 32,
+                    ),
+                  );
+                }),
+                if (_currentPosition != null)
+                  flutter_map.Marker(
+                    point: latlong2.LatLng(_currentPosition!.latitude, _currentPosition!.longitude),
+                    width: 40,
+                    height: 40,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: Colors.blueAccent,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: Colors.white, width: 3),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.blue.withValues(alpha: 0.3),
+                            blurRadius: 10,
+                            spreadRadius: 2,
+                          ),
+                        ],
+                      ),
+                      child: const Icon(
+                        Icons.my_location,
+                        color: Colors.white,
+                        size: 20,
+                      ),
+                    ),
                   ),
-                ),
-              ),
+              ],
             ),
           ],
         ),
@@ -666,12 +864,16 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
 class HoldToConfirmButton extends StatefulWidget {
   final VoidCallback onConfirm;
   final bool isComplete;
+  final bool isActive;
+  final bool isProcessing;
   final Color primaryColor;
 
   const HoldToConfirmButton({
     super.key,
     required this.onConfirm,
     required this.isComplete,
+    required this.isActive,
+    required this.isProcessing,
     required this.primaryColor,
   });
 
@@ -683,6 +885,7 @@ class _HoldToConfirmButtonState extends State<HoldToConfirmButton>
     with SingleTickerProviderStateMixin {
   late AnimationController _controller;
   bool _isPressed = false;
+  bool _hasConfirmed = false;
 
   @override
   void initState() {
@@ -693,13 +896,26 @@ class _HoldToConfirmButtonState extends State<HoldToConfirmButton>
     );
 
     _controller.addListener(() {
-      setState(() {});
-      if (_controller.value == 1.0 && _isPressed) {
+      if (mounted) setState(() {});
+      if (_controller.value == 1.0 && _isPressed && !_hasConfirmed) {
+        _hasConfirmed = true;
         _isPressed = false;
-        _controller.reset();
         widget.onConfirm();
       }
     });
+  }
+
+  @override
+  void didUpdateWidget(HoldToConfirmButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.isProcessing && !widget.isProcessing) {
+      _hasConfirmed = false;
+      _controller.reset();
+    }
+    if (oldWidget.isActive != widget.isActive) {
+      _hasConfirmed = false;
+      _controller.reset();
+    }
   }
 
   @override
@@ -709,12 +925,16 @@ class _HoldToConfirmButtonState extends State<HoldToConfirmButton>
   }
 
   void _onPointerDown(PointerDownEvent event) {
-    setState(() => _isPressed = true);
+    if (widget.isProcessing || widget.isComplete) return;
+    setState(() {
+      _isPressed = true;
+      _hasConfirmed = false;
+    });
     _controller.forward();
   }
 
   void _onPointerUp(PointerUpEvent event) {
-    if (_isPressed) {
+    if (_isPressed && !_hasConfirmed) {
       setState(() => _isPressed = false);
       _controller.reverse();
     }
@@ -722,88 +942,119 @@ class _HoldToConfirmButtonState extends State<HoldToConfirmButton>
 
   @override
   Widget build(BuildContext context) {
-    final Color activeColor = widget.isComplete
-        ? Colors.teal
-        : widget.primaryColor;
+    Color activeColor;
+    IconData icon;
+    String label;
+
+    if (widget.isComplete) {
+      activeColor = Colors.blue;
+      icon = Icons.check_circle;
+      label = 'Completed';
+    } else if (widget.isActive) {
+      activeColor = Colors.orange;
+      icon = Icons.logout;
+      label = _isPressed ? 'Hold to Check Out...' : 'Hold to Check Out';
+    } else {
+      activeColor = widget.primaryColor;
+      icon = Icons.login;
+      label = _isPressed ? 'Hold to Check In...' : 'Hold to Check In';
+    }
+
+    final isDisabled = widget.isProcessing || widget.isComplete;
 
     return Listener(
-      onPointerDown: _onPointerDown,
-      onPointerUp: _onPointerUp,
+      onPointerDown: isDisabled ? null : _onPointerDown,
+      onPointerUp: isDisabled ? null : _onPointerUp,
       child: AnimatedScale(
         scale: _isPressed ? 0.95 : 1.0,
         duration: const Duration(milliseconds: 100),
-        child: SizedBox(
-          height: 160,
-          width: 160,
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              SizedBox(
-                height: 150,
-                width: 150,
-                child: CircularProgressIndicator(
-                  value: 1.0,
-                  strokeWidth: 6,
-                  valueColor: AlwaysStoppedAnimation(Colors.grey.shade200),
-                ),
-              ),
-              SizedBox(
-                height: 150,
-                width: 150,
-                child: CircularProgressIndicator(
-                  value: _controller.value,
-                  strokeWidth: 8,
-                  backgroundColor: Colors.transparent,
-                  valueColor: AlwaysStoppedAnimation(activeColor),
-                ),
-              ),
-              Container(
-                height: 120,
-                width: 120,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: LinearGradient(
-                    colors: widget.isComplete
-                        ? [Colors.teal.shade300, Colors.teal.shade600]
-                        : [
-                            widget.primaryColor.withValues(alpha: 0.7),
-                            widget.primaryColor,
-                          ],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
+        child: Opacity(
+          opacity: isDisabled ? 0.6 : 1.0,
+          child: SizedBox(
+            height: 160,
+            width: 160,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                SizedBox(
+                  height: 150,
+                  width: 150,
+                  child: CircularProgressIndicator(
+                    value: 1.0,
+                    strokeWidth: 6,
+                    valueColor: AlwaysStoppedAnimation(Colors.grey.shade200),
                   ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: activeColor.withValues(alpha: 0.4),
-                      blurRadius: _isPressed ? 10 : 20,
-                      spreadRadius: _isPressed ? 2 : 5,
-                      offset: const Offset(0, 5),
-                    ),
-                  ],
                 ),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      widget.isComplete
-                          ? Icons.fingerprint
-                          : Icons.touch_app_rounded,
-                      size: 40,
-                      color: Colors.white,
+                SizedBox(
+                  height: 150,
+                  width: 150,
+                  child: CircularProgressIndicator(
+                    value: _controller.value,
+                    strokeWidth: 8,
+                    backgroundColor: Colors.transparent,
+                    valueColor: AlwaysStoppedAnimation(activeColor),
+                  ),
+                ),
+                Container(
+                  height: 120,
+                  width: 120,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: LinearGradient(
+                      colors: widget.isComplete
+                          ? [Colors.blue.shade300, Colors.blue.shade600]
+                          : widget.isActive
+                          ? [Colors.orange.shade300, Colors.orange.shade600]
+                          : [
+                        widget.primaryColor.withValues(alpha: 0.7),
+                        widget.primaryColor,
+                      ],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
                     ),
-                    const SizedBox(height: 8),
-                    Text(
-                      _isPressed ? 'Hold...' : 'Tap & Hold',
-                      style: const TextStyle(
+                    boxShadow: [
+                      BoxShadow(
+                        color: activeColor.withValues(alpha: _isPressed ? 0.4 : 0.2),
+                        blurRadius: _isPressed ? 10 : 20,
+                        spreadRadius: _isPressed ? 2 : 5,
+                        offset: const Offset(0, 5),
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(icon, size: 40, color: Colors.white),
+                      const SizedBox(height: 8),
+                      Text(
+                        label,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (widget.isProcessing)
+                  Container(
+                    height: 120,
+                    width: 120,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: Colors.black.withValues(alpha: 0.3),
+                    ),
+                    child: const Center(
+                      child: CircularProgressIndicator(
                         color: Colors.white,
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
+                        strokeWidth: 3,
                       ),
                     ),
-                  ],
-                ),
-              ),
-            ],
+                  ),
+              ],
+            ),
           ),
         ),
       ),

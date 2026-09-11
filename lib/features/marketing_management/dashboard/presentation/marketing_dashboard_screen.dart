@@ -79,11 +79,10 @@ class _MarketingDashboardScreenState extends State<MarketingDashboardScreen> {
 
   // In your logout function (wherever it is in your code)
   Future<void> _logout() async {
-    // Show loading indicator
     EasyLoading.show(status: 'Logging out...');
 
     try {
-      // 1. Clear GetStorage (main app state)
+      // 1. Clear GetStorage
       await appData.remove(kKeyAccessToken);
       await appData.remove('refresh_token');
       await appData.remove(kKeyUserID);
@@ -91,7 +90,7 @@ class _MarketingDashboardScreenState extends State<MarketingDashboardScreen> {
       await appData.write(kKeyIsLoggedIn, false);
       await appData.remove('is_gps_tracking_active');
 
-      // 2. Clear SharedPreferences (for background service)
+      // 2. Clear SharedPreferences
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove('access_token');
       await prefs.remove('refresh_token');
@@ -100,10 +99,10 @@ class _MarketingDashboardScreenState extends State<MarketingDashboardScreen> {
       await prefs.setBool('is_logged_in', false);
       await prefs.setBool('is_gps_tracking_active', false);
 
-      // 3. Clear Dio authorization header
-      DioSingleton.instance.dio.options.headers.remove('Authorization');
+      // ✅ FIX: Call create() to build a completely fresh Dio instance without tokens
+      DioSingleton.instance.create();
 
-      // 4. Stop background GPS service if running
+      // 3. Stop background GPS service if running
       try {
         final service = FlutterBackgroundService();
         final isRunning = await service.isRunning();
@@ -114,17 +113,12 @@ class _MarketingDashboardScreenState extends State<MarketingDashboardScreen> {
         print('Error stopping background service: $e');
       }
 
-      // 5. Dismiss loading
       EasyLoading.dismiss();
-
-      // 6. Navigate to login screen and clear all navigation history
       Get.offAllNamed(Routes.LOGIN);
 
     } catch (e) {
       EasyLoading.dismiss();
       AppToast.error('Logout failed: $e');
-
-      // Even if error, try to navigate to login
       Get.offAllNamed(Routes.LOGIN);
     }
   }

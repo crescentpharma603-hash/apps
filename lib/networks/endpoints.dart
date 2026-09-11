@@ -16,13 +16,14 @@ final class NetworkConstants {
 
 final class Endpoints {
   Endpoints._();
-  //backend_url
-  // App Url
-  // Module 11: Targets
-  // Add to Endpoints class
-  static String deleteOrder(int orderId) => "/api/customer-orders/$orderId/";
 
+  // Backend URL
+
+  // Module 11: Targets
+  static String deleteOrder(int orderId) => "/api/customer-orders/$orderId/";
   static String createTarget() => "/api/marketing/targets/";
+
+  // Auth
   static String register() => "/auth/register/";
   static String signIn() => "/auth/login/";
   static String otpVerify() => "/auth/verify-otp/";
@@ -57,7 +58,6 @@ final class Endpoints {
   static String serviceBookings() => "/services/bookings";
   static String deleteBooking(dynamic id) => "/services/bookings/$id";
   static String providerEarnings() => "/services/provider/total/earn";
-
   static String updateLocation() => "/core/update-location/";
 
   // Chat Endpoints
@@ -73,6 +73,7 @@ final class Endpoints {
   static String broadcast() => "/public/broadcasts/";
 
   // Crescent Pharma Endpoints
+
   // Module 1: Auth & Profile
   static String mpoLogin() => "/api/auth/login/";
   static String refreshToken() => "/api/auth/refresh/";
@@ -94,6 +95,7 @@ final class Endpoints {
   // Module 5, 6, 7: POS, Bill Drafts, Booking
   static String createOrder() => "/api/customer-orders/";
   static String myOrders() => "/api/customer-orders/my-orders/";
+  static String myDrafts() => "/api/customer-orders/my-drafts/"; // ✅ NEW: Dedicated drafts endpoint
 
   // Module 8: Doctor Sample Distribution
   static String searchDoctors() => "/api/marketing/doctors/";
@@ -122,4 +124,5 @@ final class Endpoints {
 
   static String updateProfile() => "/api/employees/{id}/";
   static String changePassword() => "/api/auth/change-password/";
+  static String checkIn() => "/api/attendance/check-in/";
 }

@@ -119,14 +119,10 @@ GetDoctorSamplesRx getDoctorSamplesRx = GetDoctorSamplesRx(
   dataFetcher: BehaviorSubject<List<DoctorSampleModel>>(),
 );
 
-PostCheckInRx postCheckInRx = PostCheckInRx(
+// Add this:
+PostAttendanceRx postAttendanceRx = PostAttendanceRx(
   empty: CheckInResponseModel(),
   dataFetcher: BehaviorSubject<CheckInResponseModel>(),
-);
-
-PostCheckOutRx postCheckOutRx = PostCheckOutRx(
-  empty: null,
-  dataFetcher: BehaviorSubject<dynamic>(),
 );
 
 GetTodayAttendanceRx getTodayAttendanceRx = GetTodayAttendanceRx(
@@ -153,6 +149,7 @@ PostToggleTrackingRx postToggleTrackingRx = PostToggleTrackingRx(
   empty: null,
   dataFetcher: BehaviorSubject<dynamic>(),
 );
+// ✅ ADD THIS:
 
 PostPingRx postPingRx = PostPingRx(
   empty: null,

@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'package:flutter_easyloading/flutter_easyloading.dart';
 
 import 'common_wigdets/custom_theme.dart';
+import 'constants/app_constants.dart';
 import 'provider/marketing_provider.dart';
 import 'route/app_pages.dart';
 import 'helpers/di.dart';
@@ -13,16 +14,28 @@ import 'networks/internet_checker/internet_controller.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // 1. Initialize Storage FIRST
+  await GetStorage.init();
+
+  // 2. Initialize GetIt (appData)
   await diSetup();
   Get.put(InternetController());
-  await GetStorage.init();
-  // ✅ Initialize background service (MUST happen before runApp)
+
+  // 3. Initialize background service
   await initializeBackgroundService();
-  runApp(const MyApp());
+
+  // ✅ FIX: Check persistent login state BEFORE runApp
+  final bool isLoggedIn = appData.read(kKeyIsLoggedIn) ?? false;
+  final String initialRoute = isLoggedIn ? Routes.MARKETING_DASHBOARD : Routes.LOGIN;
+
+  runApp(MyApp(initialRoute: initialRoute));
 }
 
 class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+  final String initialRoute; // ✅ Add this parameter
+
+  const MyApp({super.key, required this.initialRoute});
 
   @override
   Widget build(BuildContext context) {
@@ -37,7 +50,7 @@ class MyApp extends StatelessWidget {
             title: 'Crescent Pharma',
             debugShowCheckedModeBanner: false,
             theme: themeProvider.currentTheme,
-            initialRoute: AppPages.INITIAL,
+            initialRoute: initialRoute, // ✅ Use the dynamic route
             getPages: AppPages.routes,
             builder: EasyLoading.init(),
           );

@@ -634,19 +634,15 @@ class _PosScreenState extends State<PosScreen> {
     EasyLoading.show(status: 'Saving draft...');
 
     try {
-      final timestamp = DateTime
-          .now()
-          .millisecondsSinceEpoch;
       final data = {
-        "customerId": _selectedCustomer!.id,
-        "paymentMethod": _paymentMethod,
-        "status": "DRAFT", // Backend may ignore but we try
-        "discountPercentage": _orderDiscountPercentage,
-        "discountFlat": _discountType == 'flat' ? _discountValue
-            .toStringAsFixed(2) : "0.00",
-        // Smart marker for draft identification
-        "notes": "[DRAFT:$timestamp] Draft saved from POS - ${_cartItems
-            .length} items",
+        "as_draft": true,  // ✅ KEY CHANGE: Use proper flag
+        "customer_id": _selectedCustomer!.id,
+        "payment_method": _paymentMethod,
+        "discount_percentage": _orderDiscountPercentage,
+        "discount_flat": _discountType == 'flat'
+            ? _discountValue.toStringAsFixed(2)
+            : "0.00",
+        "notes": "Draft saved from POS - ${_cartItems.length} items",
         "items": _cartItems.map((e) => e.toJson()).toList(),
       };
 
@@ -660,7 +656,6 @@ class _PosScreenState extends State<PosScreen> {
       EasyLoading.dismiss();
     }
   }
-
   // ───────────────────── API: Generate Invoice ─────────────────────
 
   Future<void> _generateInvoice() async {
@@ -681,42 +676,37 @@ class _PosScreenState extends State<PosScreen> {
     EasyLoading.show(status: 'Creating Invoice...');
 
     final data = {
-      "customerId": _selectedCustomer!.id,
-      "paymentMethod": _paymentMethod,
-      "discountPercentage": _orderDiscountPercentage,
-      "discountFlat": _discountType == 'flat' ? _discountValue.toStringAsFixed(2) : "0.00",
+      "as_draft": false,  // ✅ KEY: Submit as final invoice (not draft)
+      "customer_id": _selectedCustomer!.id,
+      "payment_method": _paymentMethod,
+      "discount_percentage": _orderDiscountPercentage,
+      "discount_flat": _discountType == 'flat'
+          ? _discountValue.toStringAsFixed(2)
+          : "0.00",
       "notes": "Field visit invoice",
       "items": _cartItems.map((e) => e.toJson()).toList(),
     };
 
     try {
-      // ✅ Now returns the order directly
       final order = await postOrderRx.createOrder(data);
-
       EasyLoading.dismiss();
 
       if (order == null) {
-        AppToast.error('Failed to create invoice - no data returned');
+        AppToast.error('Failed to create invoice');
         return;
       }
 
-      // ✅ GUARANTEED: Show success toast FIRST (always visible)
-      AppToast.success('✅ Invoice ${order.orderNumber} created!');
+      AppToast.success('✅ Invoice ${order.orderNumber} submitted for approval!');
 
-      // ✅ Small delay to let toast show
       await Future.delayed(const Duration(milliseconds: 300));
 
-      // ✅ Then try to show the beautiful receipt
       if (mounted) {
         try {
           _showInvoiceReceipt(order);
         } catch (e) {
-          print('Error showing receipt dialog: $e');
-          // If dialog fails, at least we showed the toast
-          AppToast.info('Invoice created successfully. Check your order history.');
+          print('Error showing receipt: $e');
         }
       }
-
     } catch (e) {
       EasyLoading.dismiss();
       String errorMsg = _extractErrorMessage(e);
@@ -725,28 +715,6 @@ class _PosScreenState extends State<PosScreen> {
         _showStockErrorDialog(errorMsg);
       } else {
         AppToast.error('Invoice failed: $errorMsg');
-
-        if (mounted) {
-          showDialog(
-            context: context,
-            builder: (ctx) => AlertDialog(
-              title: const Row(
-                children: [
-                  Icon(Icons.error_outline, color: Colors.red, size: 24),
-                  SizedBox(width: 8),
-                  Expanded(child: Text('Invoice Failed')),
-                ],
-              ),
-              content: Text(errorMsg),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(ctx),
-                  child: const Text('OK'),
-                ),
-              ],
-            ),
-          );
-        }
       }
     }
   }

@@ -5,44 +5,28 @@ import '../../../../../networks/endpoints.dart';
 import '../../../../../networks/rx_base.dart';
 import '../presentation/model/attendance_models.dart';
 
-class PostCheckInRx extends RxResponseInt<CheckInResponseModel> {
-  PostCheckInRx({required super.empty, required super.dataFetcher});
+class PostAttendanceRx extends RxResponseInt<CheckInResponseModel> {
+  PostAttendanceRx({required super.empty, required super.dataFetcher});
 
-  ValueStream<CheckInResponseModel> get getCheckIn => dataFetcher.stream;
+  ValueStream<CheckInResponseModel> get getAttendanceResponse => dataFetcher.stream;
 
-  Future<CheckInResponseModel?> checkIn(Map<String, dynamic> data) async {
+  /// Handles BOTH check-in and check-out via the same endpoint
+  /// The backend automatically determines which action to perform
+  Future<CheckInResponseModel?> toggleAttendance(Map<String, dynamic> data) async {
     try {
-      Response response = await postHttp(Endpoints.shiftCheckIn(), data);
+      Response response = await postHttp(Endpoints.checkIn(), data);
+
       if (response.statusCode == 200 || response.statusCode == 201) {
         final parsed = CheckInResponseModel.fromJson(response.data);
         handleSuccessWithReturn(parsed);
         return parsed;
       } else {
-        handleErrorWithReturn('Failed to check in');
+        handleErrorWithReturn('Failed to record attendance');
         return null;
       }
     } catch (e) {
       handleErrorWithReturn(e);
-      return null;
-    }
-  }
-}
-
-class PostCheckOutRx extends RxResponseInt<dynamic> {
-  PostCheckOutRx({required super.empty, required super.dataFetcher});
-
-  ValueStream<dynamic> get getCheckOut => dataFetcher.stream;
-
-  Future<void> checkOut(int attendanceId, Map<String, dynamic> data) async {
-    try {
-      Response response = await postHttp(Endpoints.shiftCheckOut(attendanceId), data);
-      if (response.statusCode == 200 || response.statusCode == 201) {
-        handleSuccessWithReturn(response.data);
-      } else {
-        handleErrorWithReturn('Failed to check out');
-      }
-    } catch (e) {
-      handleErrorWithReturn(e);
+      rethrow;
     }
   }
 }
@@ -96,7 +80,24 @@ class GetOfficeLocationsRx extends RxResponseInt<List<OfficeLocationModel>> {
     try {
       Response response = await getHttp(Endpoints.officeLocations());
       if (response.statusCode == 200) {
-        final List<dynamic> jsonList = response.data is List ? response.data : [response.data];
+        final data = response.data;
+        List<dynamic> jsonList = [];
+
+        // ✅ Handle paginated response structure
+        if (data is Map) {
+          if (data.containsKey('data') && data['data'] is List) {
+            jsonList = data['data'];
+          } else if (data.containsKey('results') && data['results'] is List) {
+            jsonList = data['results'];
+          }
+        } else if (data is List) {
+          jsonList = data;
+        }
+
+        if (jsonList.isEmpty) {
+          print('⚠️ Warning: No office locations found in response');
+        }
+
         final parsed = jsonList.map((e) => OfficeLocationModel.fromJson(e)).toList();
         handleSuccessWithReturn(parsed);
       } else {

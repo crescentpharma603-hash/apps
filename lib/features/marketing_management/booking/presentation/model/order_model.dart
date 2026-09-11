@@ -1,3 +1,5 @@
+import 'package:flutter/material.dart';
+
 class OrderModel {
   int? id;
   String? orderNumber;
@@ -55,22 +57,22 @@ class OrderModel {
 
   OrderModel.fromJson(Map<String, dynamic> json) {
     id = json['id'];
-    orderNumber = json['orderNumber'];
-    orderDate = json['orderDate'];
+    orderNumber = json['order_number'] ?? json['orderNumber'];
+    orderDate = json['order_date'] ?? json['orderDate'];
     status = json['status'];
-    paymentStatus = json['paymentStatus'];
-    paymentMethod = json['paymentMethod'];
-    subtotal = json['subtotal'];
-    discountPercentage = json['discountPercentage'];
-    discountFlat = json['discountFlat'];
-    taxAmount = json['taxAmount'];
-    totalAmount = json['totalAmount'];
-    paidAmount = json['paidAmount'];
+    paymentStatus = json['payment_status'] ?? json['paymentStatus'];
+    paymentMethod = json['payment_method'] ?? json['paymentMethod'];
+    subtotal = json['subtotal']?.toString();
+    discountPercentage = json['discount_percentage']?.toString() ?? json['discountPercentage']?.toString();
+    discountFlat = json['discount_flat']?.toString() ?? json['discountFlat']?.toString();
+    taxAmount = json['tax_amount']?.toString() ?? json['taxAmount']?.toString();
+    totalAmount = json['total_amount']?.toString() ?? json['totalAmount']?.toString();
+    paidAmount = json['paid_amount']?.toString() ?? json['paidAmount']?.toString();
     notes = json['notes'];
     customer = json['customer'] != null
         ? OrderCustomer.fromJson(json['customer'])
         : null;
-    itemsCount = json['itemsCount'];
+    itemsCount = json['items_count'] ?? json['itemsCount'];
 
     if (json['items'] != null) {
       items = (json['items'] as List)
@@ -78,51 +80,91 @@ class OrderModel {
           .toList();
     }
 
-    isBranchBooking = json['isBranchBooking'];
-    bookingReferenceNumber = json['bookingReferenceNumber'];
-    deliveryBranch = json['deliveryBranch'] != null
-        ? OrderDeliveryBranch.fromJson(json['deliveryBranch'])
+    isBranchBooking = json['is_branch_booking'] ?? json['isBranchBooking'];
+    bookingReferenceNumber = json['booking_reference_number'] ?? json['bookingReferenceNumber'];
+    deliveryBranch = json['delivery_branch'] != null
+        ? OrderDeliveryBranch.fromJson(json['delivery_branch'])
         : null;
-    bookingNotes = json['bookingNotes'];
-    shippingAddress = json['shippingAddress'];
-    cancellationReason = json['cancellationReason'];
-    createdByUsername = json['createdByUsername'];
-    createdAt = json['createdAt'];
-    updatedAt = json['updatedAt'];
+    bookingNotes = json['booking_notes'] ?? json['bookingNotes'];
+    shippingAddress = json['shipping_address'] ?? json['shippingAddress'];
+    cancellationReason = json['cancellation_reason'] ?? json['cancellationReason'];
+    createdByUsername = json['created_by_username'] ?? json['createdByUsername'];
+    createdAt = json['created_at'] ?? json['createdAt'];
+    updatedAt = json['updated_at'] ?? json['updatedAt'];
   }
 
   Map<String, dynamic> toJson() {
     final Map<String, dynamic> data = <String, dynamic>{};
     data['id'] = id;
-    data['orderNumber'] = orderNumber;
-    data['orderDate'] = orderDate;
+    data['order_number'] = orderNumber;
+    data['order_date'] = orderDate;
     data['status'] = status;
-    data['paymentStatus'] = paymentStatus;
-    data['paymentMethod'] = paymentMethod;
+    data['payment_status'] = paymentStatus;
+    data['payment_method'] = paymentMethod;
     data['subtotal'] = subtotal;
-    data['discountPercentage'] = discountPercentage;
-    data['discountFlat'] = discountFlat;
-    data['taxAmount'] = taxAmount;
-    data['totalAmount'] = totalAmount;
-    data['paidAmount'] = paidAmount;
+    data['discount_percentage'] = discountPercentage;
+    data['discount_flat'] = discountFlat;
+    data['tax_amount'] = taxAmount;
+    data['total_amount'] = totalAmount;
+    data['paid_amount'] = paidAmount;
     data['notes'] = notes;
     if (customer != null) data['customer'] = customer!.toJson();
-    data['itemsCount'] = itemsCount;
+    data['items_count'] = itemsCount;
     if (items != null) {
       data['items'] = items!.map((i) => i.toJson()).toList();
     }
-    data['isBranchBooking'] = isBranchBooking;
-    data['bookingReferenceNumber'] = bookingReferenceNumber;
+    data['is_branch_booking'] = isBranchBooking;
+    data['booking_reference_number'] = bookingReferenceNumber;
     if (deliveryBranch != null) {
-      data['deliveryBranch'] = deliveryBranch!.toJson();
+      data['delivery_branch'] = deliveryBranch!.toJson();
     }
-    data['bookingNotes'] = bookingNotes;
-    data['shippingAddress'] = shippingAddress;
-    data['cancellationReason'] = cancellationReason;
-    data['createdByUsername'] = createdByUsername;
-    data['createdAt'] = createdAt;
-    data['updatedAt'] = updatedAt;
+    data['booking_notes'] = bookingNotes;
+    data['shipping_address'] = shippingAddress;
+    data['cancellation_reason'] = cancellationReason;
+    data['created_by_username'] = createdByUsername;
+    data['created_at'] = createdAt;
+    data['updated_at'] = updatedAt;
     return data;
+  }
+
+  // ✅ Status helpers for proper workflow
+  bool get isDraft => status == 'DRAFT';
+  bool get isPending => status == 'PENDING';
+  bool get isConfirmed => status == 'CONFIRMED';
+  bool get isDelivered => status == 'DELIVERED';
+  bool get isCancelled => status == 'CANCELLED';
+
+  String get displayStatus {
+    switch (status) {
+      case 'DRAFT': return 'Draft';
+      case 'PENDING': return 'Pending Approval';
+      case 'CONFIRMED': return 'Confirmed';
+      case 'DELIVERED': return 'Delivered';
+      case 'CANCELLED': return 'Cancelled';
+      default: return status ?? 'Unknown';
+    }
+  }
+
+  Color get statusColor {
+    switch (status) {
+      case 'DRAFT': return Colors.grey;
+      case 'PENDING': return Colors.orange;
+      case 'CONFIRMED': return Colors.blue;
+      case 'DELIVERED': return Colors.green;
+      case 'CANCELLED': return Colors.red;
+      default: return Colors.grey;
+    }
+  }
+
+  IconData get statusIcon {
+    switch (status) {
+      case 'DRAFT': return Icons.edit_note;
+      case 'PENDING': return Icons.hourglass_empty;
+      case 'CONFIRMED': return Icons.check_circle;
+      case 'DELIVERED': return Icons.local_shipping;
+      case 'CANCELLED': return Icons.cancel;
+      default: return Icons.help_outline;
+    }
   }
 }
 
@@ -149,11 +191,11 @@ class OrderCustomer {
 
   OrderCustomer.fromJson(Map<String, dynamic> json) {
     id = json['id'];
-    customerCode = json['customerCode'];
+    customerCode = json['customer_code'] ?? json['customerCode'];
     name = json['name'];
-    proprietorName = json['proprietorName'];
+    proprietorName = json['proprietor_name'] ?? json['proprietorName'];
     phone = json['phone'];
-    customerType = json['customerType'];
+    customerType = json['customer_type'] ?? json['customerType'];
     city = json['city'];
     address = json['address'];
   }
@@ -161,11 +203,11 @@ class OrderCustomer {
   Map<String, dynamic> toJson() {
     final Map<String, dynamic> data = <String, dynamic>{};
     data['id'] = id;
-    data['customerCode'] = customerCode;
+    data['customer_code'] = customerCode;
     data['name'] = name;
-    data['proprietorName'] = proprietorName;
+    data['proprietor_name'] = proprietorName;
     data['phone'] = phone;
-    data['customerType'] = customerType;
+    data['customer_type'] = customerType;
     data['city'] = city;
     data['address'] = address;
     return data;
@@ -192,7 +234,7 @@ class OrderDeliveryBranch {
     name = json['name'];
     code = json['code'];
     address = json['address'];
-    contactNumber = json['contactNumber'];
+    contactNumber = json['contact_number'] ?? json['contactNumber'];
   }
 
   Map<String, dynamic> toJson() {
@@ -201,7 +243,7 @@ class OrderDeliveryBranch {
     data['name'] = name;
     data['code'] = code;
     data['address'] = address;
-    data['contactNumber'] = contactNumber;
+    data['contact_number'] = contactNumber;
     return data;
   }
 }
@@ -237,12 +279,12 @@ class OrderItem {
     warehouse = json['warehouse'] != null
         ? OrderItemWarehouse.fromJson(json['warehouse'])
         : null;
-    batchNumber = json['batchNumber'];
+    batchNumber = json['batch_number'] ?? json['batchNumber'];
     quantity = json['quantity'];
-    unitPrice = json['unitPrice'];
-    vatPercentage = json['vatPercentage'];
-    discountPercentage = json['discountPercentage'];
-    totalPrice = json['totalPrice'];
+    unitPrice = json['unit_price']?.toString() ?? json['unitPrice']?.toString();
+    vatPercentage = json['vat_percentage']?.toString() ?? json['vatPercentage']?.toString();
+    discountPercentage = json['discount_percentage']?.toString() ?? json['discountPercentage']?.toString();
+    totalPrice = json['total_price']?.toString() ?? json['totalPrice']?.toString();
   }
 
   Map<String, dynamic> toJson() {
@@ -250,16 +292,16 @@ class OrderItem {
     data['id'] = id;
     if (product != null) data['product'] = product!.toJson();
     if (warehouse != null) data['warehouse'] = warehouse!.toJson();
-    data['batchNumber'] = batchNumber;
+    data['batch_number'] = batchNumber;
     data['quantity'] = quantity;
-    data['unitPrice'] = unitPrice;
-    data['vatPercentage'] = vatPercentage;
-    data['discountPercentage'] = discountPercentage;
-    data['totalPrice'] = totalPrice;
+    data['unit_price'] = unitPrice;
+    data['vat_percentage'] = vatPercentage;
+    data['discount_percentage'] = discountPercentage;
+    data['total_price'] = totalPrice;
     return data;
   }
 
-  // Helper getters for easy access
+  // Helper getters
   String? get productName => product?.name;
   int? get productId => product?.id;
 }
@@ -282,8 +324,8 @@ class OrderItemProduct {
   OrderItemProduct.fromJson(Map<String, dynamic> json) {
     id = json['id'];
     name = json['name'];
-    genericName = json['genericName'];
-    uniqueId = json['uniqueId'];
+    genericName = json['generic_name'] ?? json['genericName'];
+    uniqueId = json['unique_id'] ?? json['uniqueId'];
     unit = json['unit'];
   }
 
@@ -291,8 +333,8 @@ class OrderItemProduct {
     final Map<String, dynamic> data = <String, dynamic>{};
     data['id'] = id;
     data['name'] = name;
-    data['genericName'] = genericName;
-    data['uniqueId'] = uniqueId;
+    data['generic_name'] = genericName;
+    data['unique_id'] = uniqueId;
     data['unit'] = unit;
     return data;
   }

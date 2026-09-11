@@ -29,17 +29,32 @@ class TokenInterceptor extends Interceptor {
   // Prevent multiple simultaneous logout calls
   bool _isLoggingOut = false;
 
+
   @override
   void onError(DioException err, ErrorInterceptorHandler handler) async {
-    final requestId = err.requestOptions.hashCode.toString();
+    // ✅ FIX 1: Ignore network errors (don't logout on offline/blips)
+    if (err.type == DioExceptionType.connectionTimeout ||
+        err.type == DioExceptionType.receiveTimeout ||
+        err.type == DioExceptionType.connectionError ||
+        err.response == null) {
+      handler.next(err);
+      return;
+    }
 
     if (err.response?.statusCode == 401) {
-      // Check retry limit
+      final path = err.requestOptions.path;
+
+      // ✅ FIX 2: NEVER intercept auth endpoints (prevents infinite loops)
+      if (path.contains('/auth/login') || path.contains('/auth/refresh') || path.contains('/login')) {
+        handler.next(err);
+        return;
+      }
+
+      final requestId = err.requestOptions.hashCode.toString();
       final retries = _retryCount[requestId] ?? 0;
+
       if (retries >= maxRetries) {
-        if (kDebugMode) {
-          print('Max retries reached for request, forcing logout');
-        }
+        if (kDebugMode) print('Max retries reached, forcing logout');
         _retryCount.remove(requestId);
         await _logout();
         handler.next(err);
@@ -50,6 +65,7 @@ class TokenInterceptor extends Interceptor {
 
       if (refreshToken != null) {
         try {
+          if (kDebugMode) print('Attempting token refresh...');
           final response = await _refreshDio.post(
             Endpoints.refreshToken(),
             data: {"refresh": refreshToken},
@@ -57,37 +73,40 @@ class TokenInterceptor extends Interceptor {
 
           if (response.statusCode == 200 && response.data['access'] != null) {
             final newAccessToken = response.data['access'] as String;
-            appData.write(kKeyAccessToken, newAccessToken);
+            await appData.write(kKeyAccessToken, newAccessToken);
 
-            // Also update SharedPreferences for background service
             final prefs = await SharedPreferences.getInstance();
             await prefs.setString('access_token', newAccessToken);
 
+            // This now safely updates headers without recreating Dio
             DioSingleton.instance.update(newAccessToken);
 
             final opts = err.requestOptions;
             opts.headers['Authorization'] = 'Bearer $newAccessToken';
 
-            // Increment retry count
             _retryCount[requestId] = retries + 1;
 
-            final clonedResponse =
-            await DioSingleton.instance.dio.fetch(opts);
+            if (kDebugMode) print('Token refresh successful, retrying...');
+            final clonedResponse = await DioSingleton.instance.dio.fetch(opts);
 
-            // Clean up retry count on success
             _retryCount.remove(requestId);
-
             handler.resolve(clonedResponse);
             return;
           }
         } catch (e) {
-          if (kDebugMode) {
-            print('Token refresh failed: $e');
-          }
+          if (kDebugMode) print('Token refresh failed: $e');
           _retryCount.remove(requestId);
+
+          // If refresh token itself is expired (401), force logout immediately
+          if (e is DioException && e.response?.statusCode == 401) {
+            await _logout();
+            handler.next(err);
+            return;
+          }
         }
       }
 
+      // Only logout if refresh completely failed or no refresh token exists
       await _logout();
     }
 

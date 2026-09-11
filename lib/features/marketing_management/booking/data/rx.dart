@@ -39,6 +39,31 @@ class GetOrdersRx extends RxResponseInt<List<OrderModel>> {
       handleErrorWithReturn(e);
     }
   }
+
+  // ✅ NEW: Fetch drafts from dedicated endpoint
+  Future<void> fetchDrafts() async {
+    try {
+      Response response = await getHttp(Endpoints.myDrafts());
+      if (response.statusCode == 200) {
+        // Handle both array response and paginated response
+        final data = response.data;
+        List<dynamic> results = [];
+
+        if (data is List) {
+          results = data;
+        } else if (data is Map) {
+          results = data['results'] ?? data['data'] ?? [];
+        }
+
+        final parsed = results.map((e) => OrderModel.fromJson(e)).toList();
+        handleSuccessWithReturn(parsed);
+      } else {
+        handleErrorWithReturn('Failed to fetch drafts');
+      }
+    } catch (e) {
+      handleErrorWithReturn(e);
+    }
+  }
 }
 
 class PostOrderRx extends RxResponseInt<OrderModel> {
@@ -46,21 +71,20 @@ class PostOrderRx extends RxResponseInt<OrderModel> {
 
   ValueStream<OrderModel> get getOrder => dataFetcher.stream;
 
-  // ✅ CHANGED: Now returns OrderModel? directly
   Future<OrderModel?> createOrder(Map<String, dynamic> data) async {
     try {
       Response response = await postHttp(Endpoints.createOrder(), data);
       if (response.statusCode == 201 || response.statusCode == 200) {
         final parsed = OrderModel.fromJson(response.data);
         handleSuccessWithReturn(parsed);
-        return parsed;  // ✅ Return directly
+        return parsed;
       } else {
         handleErrorWithReturn('Failed to create order');
         return null;
       }
     } catch (e) {
       handleErrorWithReturn(e);
-      rethrow;  // ✅ Re-throw so caller can handle
+      rethrow;
     }
   }
 }
@@ -163,6 +187,7 @@ class GetBookingsCountRx extends RxResponseInt<int> {
     }
   }
 }
+
 class DeleteOrderRx extends RxResponseInt<bool> {
   DeleteOrderRx({required super.empty, required super.dataFetcher});
 
@@ -175,7 +200,7 @@ class DeleteOrderRx extends RxResponseInt<bool> {
         handleSuccessWithReturn(true);
         return true;
       } else {
-        handleErrorWithReturn('Failed to delete booking');
+        handleErrorWithReturn('Failed to delete order');
         return false;
       }
     } catch (e) {

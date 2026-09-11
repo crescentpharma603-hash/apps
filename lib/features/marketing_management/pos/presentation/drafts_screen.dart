@@ -25,22 +25,13 @@ class _DraftsScreenState extends State<DraftsScreen> {
   Future<void> _fetchDrafts() async {
     setState(() => _isLoading = true);
     try {
-      // Fetch all PENDING + UNPAID orders
-      await getOrdersRx.fetchOrders(status: 'PENDING', paymentStatus: 'UNPAID');
+      // ✅ Use dedicated drafts endpoint
+      await getOrdersRx.fetchDrafts();
 
-      final allOrders = getOrdersRx.getOrdersData.valueOrNull ?? [];
-
-      // Filter: Only drafts (have [DRAFT: marker in notes) OR created today and unpaid
-      final drafts = allOrders.where((order) {
-        final notes = order.notes ?? '';
-        // Check for our smart marker
-        if (notes.contains('[DRAFT:')) return true;
-        // Fallback: treat any unpaid PENDING order as potential draft
-        return order.status == 'PENDING' && order.paymentStatus == 'UNPAID';
-      }).toList();
+      final allDrafts = getOrdersRx.getOrdersData.valueOrNull ?? [];
 
       setState(() {
-        _allDrafts = drafts;
+        _allDrafts = allDrafts;
         _isLoading = false;
       });
     } catch (e) {
@@ -86,6 +77,7 @@ class _DraftsScreenState extends State<DraftsScreen> {
       }
     }
   }
+
   void _showDraftDetails(OrderModel draft) {
     showModalBottomSheet(
       context: context,
@@ -118,13 +110,37 @@ class _DraftsScreenState extends State<DraftsScreen> {
                 ),
                 const SizedBox(height: 16),
 
-                // Header
-                Text(
-                  draft.orderNumber ?? 'Draft #${draft.id}',
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                  ),
+                // Header with status
+                Row(
+                  children: [
+                    Icon(draft.statusIcon, color: draft.statusColor, size: 24),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        draft.orderNumber ?? 'Draft #${draft.id}',
+                        style: const TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: draft.statusColor.withOpacity(0.1),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: draft.statusColor),
+                      ),
+                      child: Text(
+                        draft.displayStatus,
+                        style: TextStyle(
+                          color: draft.statusColor,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 8),
                 Text(
@@ -269,7 +285,7 @@ class _DraftsScreenState extends State<DraftsScreen> {
                       child: ElevatedButton.icon(
                         onPressed: () {
                           Navigator.pop(ctx);
-                          _resumeDraft(draft);  // ← Make sure this is NOT the "coming soon" toast
+                          _resumeDraft(draft);
                         },
                         icon: const Icon(Icons.edit, color: Colors.white),
                         label: const Text('Resume', style: TextStyle(color: Colors.white)),
@@ -289,10 +305,6 @@ class _DraftsScreenState extends State<DraftsScreen> {
   }
 
   Future<void> _resumeDraft(OrderModel draft) async {
-    print('🔵 _resumeDraft called');
-    print('🔵 Draft: ${draft.orderNumber}');
-    print('🔵 Items count: ${draft.items?.length ?? 0}');
-
     if (draft.items == null || draft.items!.isEmpty) {
       AppToast.error('This draft has no items');
       return;
@@ -311,14 +323,7 @@ class _DraftsScreenState extends State<DraftsScreen> {
         'notes': draft.notes ?? '',
       };
 
-      print('🔵 Draft data prepared:');
-      print('🔵 - Customer: ${draftData['customer']}');
-      print('🔵 - Items: ${(draftData['items'] as List).length}');
-      print('🔵 - Payment: ${draftData['paymentMethod']}');
-
       EasyLoading.dismiss();
-
-      print('🔵 Navigating to POS...');
 
       Navigator.push(
         context,
@@ -326,14 +331,12 @@ class _DraftsScreenState extends State<DraftsScreen> {
           builder: (_) => PosScreen(resumeDraft: draftData),
         ),
       );
-
-      print('🔵 Navigation completed');
     } catch (e) {
-      print('🔴 Error in _resumeDraft: $e');
       EasyLoading.dismiss();
       AppToast.error('Failed to load draft: $e');
     }
   }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -374,7 +377,6 @@ class _DraftsScreenState extends State<DraftsScreen> {
           itemCount: _allDrafts.length,
           itemBuilder: (context, index) {
             final draft = _allDrafts[index];
-            final isRealDraft = draft.notes?.contains('[DRAFT:') ?? false;
 
             return Card(
               margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
@@ -386,11 +388,9 @@ class _DraftsScreenState extends State<DraftsScreen> {
                   child: Row(
                     children: [
                       CircleAvatar(
-                        backgroundColor: isRealDraft
-                            ? Colors.orange
-                            : Colors.blueGrey,
+                        backgroundColor: draft.statusColor,
                         child: Icon(
-                          isRealDraft ? Icons.drafts : Icons.receipt,
+                          draft.statusIcon,
                           color: Colors.white,
                         ),
                       ),

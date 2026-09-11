@@ -23,15 +23,28 @@ final class DioSingleton {
   }
 
   void create() {
+    // ✅ FIX 1: Read saved token from storage on app start
+    final String? savedToken = appData.read(kKeyAccessToken) as String?;
+
+    Map<String, dynamic> headers = {
+      NetworkConstants.ACCEPT: NetworkConstants.ACCEPT_TYPE,
+      NetworkConstants.ACCEPT_LANGUAGE: appData.read(kKeyCountryCode) ?? "pt",
+      NetworkConstants.APP_KEY: NetworkConstants.APP_KEY_VALUE,
+    };
+
+    // Inject token if it exists
+    if (savedToken != null && savedToken.isNotEmpty) {
+      headers[NetworkConstants.AUTHORIZATION] = "Bearer $savedToken";
+    }
+
     BaseOptions options = BaseOptions(
-        baseUrl: url!,
-        connectTimeout: const Duration(milliseconds: 100000),
-        receiveTimeout: const Duration(milliseconds: 100000),
-        headers: {
-          NetworkConstants.ACCEPT: NetworkConstants.ACCEPT_TYPE,
-          NetworkConstants.ACCEPT_LANGUAGE: appData.read(kKeyCountryCode) ?? "pt",
-          NetworkConstants.APP_KEY: NetworkConstants.APP_KEY_VALUE,
-        });
+      baseUrl: url!,
+      connectTimeout: const Duration(milliseconds: 100000),
+      receiveTimeout: const Duration(milliseconds: 100000),
+      responseType: ResponseType.json,
+      headers: headers,
+    );
+
     _dio = Dio(options)
       ..interceptors.add(Logger())
       ..interceptors.add(TokenInterceptor())
@@ -39,50 +52,33 @@ final class DioSingleton {
   }
 
   void update(String auth) {
-    if (kDebugMode) {
-      print("Dio update");
+    if (kDebugMode) print("Dio update - Token refreshed");
+
+    // ✅ FIX 2: DO NOT recreate Dio. Just update the headers on the existing instance.
+    // Recreating it drops interceptors and breaks in-flight requests.
+    if (_dio != null) {
+      _dio!.options.headers[NetworkConstants.AUTHORIZATION] = "Bearer $auth";
+    } else {
+      create();
+      _dio!.options.headers[NetworkConstants.AUTHORIZATION] = "Bearer $auth";
     }
-    BaseOptions options = BaseOptions(
-      baseUrl: url!,
-      responseType: ResponseType.json,
-      headers: {
-        NetworkConstants.ACCEPT: NetworkConstants.ACCEPT_TYPE,
-        NetworkConstants.ACCEPT_LANGUAGE: appData.read(kKeyLanguage) ?? "pt",
-        NetworkConstants.APP_KEY: NetworkConstants.APP_KEY_VALUE,
-        NetworkConstants.AUTHORIZATION: "Bearer $auth",
-      },
-      connectTimeout: const Duration(milliseconds: 100000),
-      receiveTimeout: const Duration(milliseconds: 100000),
-    );
-    _dio = Dio(options)
-      ..interceptors.add(Logger())
-      ..interceptors.add(TokenInterceptor())
-      ..interceptors.add(InternetInterceptor());
   }
 
   void updateLanguage(String countryCode) {
-    if (kDebugMode) {
-      print("Dio update $countryCode");
+    if (kDebugMode) print("Dio update language: $countryCode");
+
+    if (_dio != null) {
+      _dio!.options.headers[NetworkConstants.ACCEPT_LANGUAGE] = countryCode;
+      // ✅ FIX 3: Removed the trailing space that was causing 401s!
+      final token = appData.read(kKeyAccessToken) as String?;
+      if (token != null && token.isNotEmpty) {
+        _dio!.options.headers[NetworkConstants.AUTHORIZATION] = "Bearer $token";
+      }
     }
-    BaseOptions options = BaseOptions(
-      baseUrl: url!,
-      responseType: ResponseType.json,
-      headers: {
-        NetworkConstants.ACCEPT: NetworkConstants.ACCEPT_TYPE,
-        NetworkConstants.ACCEPT_LANGUAGE: countryCode,
-        NetworkConstants.APP_KEY: NetworkConstants.APP_KEY_VALUE,
-        NetworkConstants.AUTHORIZATION: "Bearer ${appData.read(kKeyAccessToken)} ",
-      },
-      connectTimeout: const Duration(milliseconds: 100000),
-      receiveTimeout: const Duration(milliseconds: 100000),
-    );
-    _dio = Dio(options)
-      ..interceptors.add(Logger())
-      ..interceptors.add(TokenInterceptor())
-      ..interceptors.add(InternetInterceptor());
   }
 }
 
+// Helper functions remain exactly the same
 Future<Response> postHttp(String path, [dynamic data]) =>
     DioSingleton.instance.dio.post(path, data: data, cancelToken: DioSingleton.cancelToken);
 

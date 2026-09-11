@@ -5,117 +5,281 @@ class OfficeLocationModel {
   double? longitude;
   int? radiusMeters;
   String? address;
+  bool? isActive;
 
-  OfficeLocationModel({this.id, this.name, this.latitude, this.longitude, this.radiusMeters, this.address});
+  OfficeLocationModel({
+    this.id,
+    this.name,
+    this.latitude,
+    this.longitude,
+    this.radiusMeters,
+    this.address,
+    this.isActive,
+  });
 
   OfficeLocationModel.fromJson(Map<String, dynamic> json) {
     id = json['id'];
     name = json['name'];
-    latitude = json['latitude']?.toDouble();
-    longitude = json['longitude']?.toDouble();
-    radiusMeters = json['radius_meters'] ?? json['radius'];
+    latitude = _parseDouble(json['latitude']);
+    longitude = _parseDouble(json['longitude']);
+    radiusMeters = json['radiusMeters'] ?? json['radius_meters'] ?? json['radius'];
     address = json['address'];
+    isActive = json['isActive'] ?? true;
+  }
+
+  static double? _parseDouble(dynamic value) {
+    if (value == null) return null;
+    if (value is double) return value;
+    if (value is int) return value.toDouble();
+    if (value is String) return double.tryParse(value);
+    return null;
   }
 
   Map<String, dynamic> toJson() {
-    final Map<String, dynamic> data = <String, dynamic>{};
-    data['id'] = id;
-    data['name'] = name;
-    data['latitude'] = latitude;
-    data['longitude'] = longitude;
-    data['radius_meters'] = radiusMeters;
-    data['address'] = address;
-    return data;
+    return {
+      'id': id,
+      'name': name,
+      'latitude': latitude,
+      'longitude': longitude,
+      'radiusMeters': radiusMeters,
+      'address': address,
+      'isActive': isActive,
+    };
   }
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is OfficeLocationModel && other.id == id;
+  }
+
+  @override
+  int get hashCode => id.hashCode;
 }
 
+// ✅ FIXED: Matches actual API response structure
 class TodayAttendanceModel {
-  int? id;
   String? date;
-  int? shift;
-  String? checkInTime;
-  String? checkOutTime;
-  String? status;
-  String? checkInLocationName;
-  String? checkOutLocationName;
-  bool? isLate;
+  bool? hasCheckedIn;
+  List<AttendanceRecord>? records;
 
-  TodayAttendanceModel({this.id, this.date, this.shift, this.checkInTime, this.checkOutTime, this.status, this.checkInLocationName, this.checkOutLocationName, this.isLate});
+  TodayAttendanceModel({
+    this.date,
+    this.hasCheckedIn,
+    this.records,
+  });
 
   TodayAttendanceModel.fromJson(Map<String, dynamic> json) {
-    id = json['id'];
     date = json['date'];
-    shift = json['shift'];
-    checkInTime = json['checkInTime'];
-    checkOutTime = json['checkOutTime'];
-    status = json['status'];
-    checkInLocationName = json['checkInLocationName'];
-    checkOutLocationName = json['checkOutLocationName'];
-    isLate = json['isLate'];
+    hasCheckedIn = json['hasCheckedIn'] ?? false;
+
+    if (json['records'] != null && json['records'] is List) {
+      records = <AttendanceRecord>[];
+      for (var record in json['records']) {
+        records!.add(AttendanceRecord.fromJson(record));
+      }
+    } else {
+      records = [];
+    }
   }
 
-  bool get isCheckedIn => checkInTime != null && checkOutTime == null;
-  bool get isCheckedOut => checkInTime != null && checkOutTime != null;
-}
+  // Convenience getters
+  bool get isCheckedIn => hasCheckedIn == true && checkOutTime == null;
+  bool get isCheckedOut => hasCheckedIn == true && checkOutTime != null;
+  bool get isCompleted => isCheckedOut;
 
-class AttendanceSummaryModel {
-  int? presentDays;
-  int? lateDays;
-  int? absentDays;
-  int? totalDays;
-  double? attendancePercentage;
+  String? get checkInTime {
+    if (records == null || records!.isEmpty) return null;
+    return records!.first.checkInTime;
+  }
 
-  AttendanceSummaryModel({this.presentDays, this.lateDays, this.absentDays, this.totalDays, this.attendancePercentage});
+  String? get checkOutTime {
+    if (records == null || records!.isEmpty) return null;
+    return records!.first.checkOutTime;
+  }
 
-  AttendanceSummaryModel.fromJson(Map<String, dynamic> json) {
-    presentDays = json['present_days'] ?? json['presentDays'];
-    lateDays = json['late_days'] ?? json['lateDays'];
-    absentDays = json['absent_days'] ?? json['absentDays'];
-    totalDays = json['total_days'] ?? json['totalDays'];
-    attendancePercentage = (json['attendance_percentage'] ?? json['attendancePercentage'])?.toDouble();
+  int? get activeRecordId {
+    if (records == null || records!.isEmpty) return null;
+    // Find the record that's checked in but not checked out
+    final activeRecord = records!.firstWhere(
+          (r) => r.checkInTime != null && r.checkOutTime == null,
+      orElse: () => records!.first,
+    );
+    return activeRecord.id;
   }
 
   Map<String, dynamic> toJson() {
-    final Map<String, dynamic> data = <String, dynamic>{};
-    data['present_days'] = presentDays;
-    data['late_days'] = lateDays;
-    data['absent_days'] = absentDays;
-    data['total_days'] = totalDays;
-    data['attendance_percentage'] = attendancePercentage;
-    return data;
+    return {
+      'date': date,
+      'hasCheckedIn': hasCheckedIn,
+      'records': records?.map((r) => r.toJson()).toList(),
+    };
   }
 }
 
-class CheckInResponseModel {
+// ✅ NEW: Attendance record model
+class AttendanceRecord {
   int? id;
+  String? username;
+  String? employeeId;
   String? date;
   int? shift;
-  String? checkInTime;
   String? status;
+  String? checkInMethod;
+  String? checkInTime;
+  String? checkOutTime;
+  String? latitude;
+  String? longitude;
+  String? notes;
   String? checkInLocationName;
-  bool? isLate;
+  String? checkOutLocationName;
+  String? createdAt;
+  String? updatedAt;
+  int? userId;
 
-  CheckInResponseModel({this.id, this.date, this.shift, this.checkInTime, this.status, this.checkInLocationName, this.isLate});
+  AttendanceRecord({
+    this.id,
+    this.username,
+    this.employeeId,
+    this.date,
+    this.shift,
+    this.status,
+    this.checkInMethod,
+    this.checkInTime,
+    this.checkOutTime,
+    this.latitude,
+    this.longitude,
+    this.notes,
+    this.checkInLocationName,
+    this.checkOutLocationName,
+    this.createdAt,
+    this.updatedAt,
+    this.userId,
+  });
 
-  CheckInResponseModel.fromJson(Map<String, dynamic> json) {
+  AttendanceRecord.fromJson(Map<String, dynamic> json) {
     id = json['id'];
+    username = json['username'];
+    employeeId = json['employeeId'];
     date = json['date'];
     shift = json['shift'];
-    checkInTime = json['checkInTime'];
     status = json['status'];
+    checkInMethod = json['checkInMethod'];
+    checkInTime = json['checkInTime'];
+    checkOutTime = json['checkOutTime'];
+    latitude = json['latitude']?.toString();
+    longitude = json['longitude']?.toString();
+    notes = json['notes'];
     checkInLocationName = json['checkInLocationName'];
-    isLate = json['isLate'];
+    checkOutLocationName = json['checkOutLocationName'];
+    createdAt = json['createdAt'];
+    updatedAt = json['updatedAt'];
+    userId = json['user'];
   }
 
   Map<String, dynamic> toJson() {
-    final Map<String, dynamic> data = <String, dynamic>{};
-    data['id'] = id;
-    data['date'] = date;
-    data['shift'] = shift;
-    data['checkInTime'] = checkInTime;
-    data['status'] = status;
-    data['checkInLocationName'] = checkInLocationName;
-    data['isLate'] = isLate;
-    return data;
+    return {
+      'id': id,
+      'username': username,
+      'employeeId': employeeId,
+      'date': date,
+      'shift': shift,
+      'status': status,
+      'checkInMethod': checkInMethod,
+      'checkInTime': checkInTime,
+      'checkOutTime': checkOutTime,
+      'latitude': latitude,
+      'longitude': longitude,
+      'notes': notes,
+      'checkInLocationName': checkInLocationName,
+      'checkOutLocationName': checkOutLocationName,
+      'createdAt': createdAt,
+      'updatedAt': updatedAt,
+      'user': userId,
+    };
+  }
+}
+
+// ✅ FIXED: Matches actual API response structure
+class AttendanceSummaryModel {
+  int? month;
+  int? year;
+  int? presentDays;
+  int? lateDays;
+  int? halfDay;
+  int? absentDays;
+  int? onLeave;
+  int? totalRecords;
+
+  AttendanceSummaryModel({
+    this.month,
+    this.year,
+    this.presentDays,
+    this.lateDays,
+    this.halfDay,
+    this.absentDays,
+    this.onLeave,
+    this.totalRecords,
+  });
+
+  AttendanceSummaryModel.fromJson(Map<String, dynamic> json) {
+    // Handle both direct fields and nested summary object
+    month = json['month'];
+    year = json['year'];
+
+    final summary = json['summary'] ?? json;
+
+    presentDays = summary['present'] ?? summary['presentDays'] ?? summary['present_days'] ?? 0;
+    lateDays = summary['late'] ?? summary['lateDays'] ?? summary['late_days'] ?? 0;
+    halfDay = summary['halfDay'] ?? summary['half_day'] ?? 0;
+    absentDays = summary['absent'] ?? summary['absentDays'] ?? summary['absent_days'] ?? 0;
+    onLeave = summary['onLeave'] ?? summary['on_leave'] ?? 0;
+    totalRecords = summary['totalRecords'] ?? summary['total_records'] ?? 0;
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'month': month,
+      'year': year,
+      'summary': {
+        'present': presentDays,
+        'late': lateDays,
+        'halfDay': halfDay,
+        'absent': absentDays,
+        'onLeave': onLeave,
+        'totalRecords': totalRecords,
+      },
+    };
+  }
+}
+
+// ✅ FIXED: Matches actual API response structure
+class CheckInResponseModel {
+  String? message;
+  AttendanceRecord? data;
+
+  CheckInResponseModel({
+    this.message,
+    this.data,
+  });
+
+  CheckInResponseModel.fromJson(Map<String, dynamic> json) {
+    message = json['message'];
+    if (json['data'] != null) {
+      data = AttendanceRecord.fromJson(json['data']);
+    }
+  }
+
+  // Convenience getters
+  int? get id => data?.id;
+  String? get checkInTime => data?.checkInTime;
+  String? get checkOutTime => data?.checkOutTime;
+  String? get status => data?.status;
+
+  Map<String, dynamic> toJson() {
+    return {
+      'message': message,
+      'data': data?.toJson(),
+    };
   }
 }

@@ -110,7 +110,18 @@ class MarketingProvider extends ChangeNotifier {
   }
   // Seller State
   SellerAccount currentSeller = SellerAccount(id: 'S101', name: 'John Doe', commissionEarned: 1500, totalSales: 35000);
+  String? _checkoutReason;
+  String? get checkoutReason => _checkoutReason;
 
+  void setCheckoutReason(String reason) {
+    _checkoutReason = reason;
+    notifyListeners();
+  }
+
+  void clearCheckoutReason() {
+    _checkoutReason = null;
+    notifyListeners();
+  }
 
   // Invoices & POS State
   List<Invoice> drafts = [];
@@ -141,6 +152,7 @@ class MarketingProvider extends ChangeNotifier {
   List<dynamic> recentDiscounts = [];
 
   // ACTIONS
+
 
   void toggleGpsTracking() {
     isGpsTrackingActive = !isGpsTrackingActive;
