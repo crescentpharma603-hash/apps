@@ -100,14 +100,39 @@ class MarketingProvider extends ChangeNotifier {
 
   set isGpsTrackingActive(bool value) {
     _isGpsTrackingActive = value;
-    notifyListeners();  // ✅ CRITICAL - updates UI
+    notifyListeners();
   }
+
+  // ✅ ENHANCED: Track attendance per shift
+  Map<int, int?> _shiftAttendanceIds = {}; // shift number -> attendance ID
+  Map<int, bool> _shiftCheckedInStatus = {}; // shift number -> checked in status
+
+  // Get attendance ID for specific shift
+  int? getAttendanceIdForShift(int shiftNumber) => _shiftAttendanceIds[shiftNumber];
+
+  // Check if specific shift is checked in
+  bool isShiftCheckedIn(int shiftNumber) => _shiftCheckedInStatus[shiftNumber] ?? false;
+
+  // Set attendance ID for specific shift
+  void setAttendanceIdForShift(int shiftNumber, int? id) {
+    _shiftAttendanceIds[shiftNumber] = id;
+    notifyListeners();
+  }
+
+  // Set checked-in status for specific shift
+  void setShiftCheckedInStatus(int shiftNumber, bool status) {
+    _shiftCheckedInStatus[shiftNumber] = status;
+    notifyListeners();
+  }
+
+  // Legacy (for backward compatibility)
   int? currentAttendanceId;
 
   void setCurrentAttendanceId(int id) {
     currentAttendanceId = id;
     notifyListeners();
   }
+
   // Seller State
   SellerAccount currentSeller = SellerAccount(id: 'S101', name: 'John Doe', commissionEarned: 1500, totalSales: 35000);
   String? _checkoutReason;
@@ -138,7 +163,7 @@ class MarketingProvider extends ChangeNotifier {
   // Collections (For closing sheet)
   List<DailyCollection> collections = [];
 
-  // Legacy variables to not break the rest of the app immediately
+  // Legacy variables
   double overallSalesAchieved = 15000.0;
   double overallSalesTarget = 20000.0;
   String selectedShift = 'Morning Shift (9 AM - 5 PM)';
@@ -152,7 +177,6 @@ class MarketingProvider extends ChangeNotifier {
   List<dynamic> recentDiscounts = [];
 
   // ACTIONS
-
 
   void toggleGpsTracking() {
     isGpsTrackingActive = !isGpsTrackingActive;
@@ -204,11 +228,10 @@ class MarketingProvider extends ChangeNotifier {
       isDraft: false,
       clientId: currentPosClientId ?? 'Walk-in',
     ));
-    
-    // Update Seller Sales
+
     currentSeller.totalSales += total;
-    currentSeller.commissionEarned += (total * 0.05); // 5% commission logic
-    
+    currentSeller.commissionEarned += (total * 0.05);
+
     clearCart();
   }
 
@@ -237,7 +260,7 @@ class MarketingProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  // --- LEGACY METHODS (To avoid compilation errors) ---
+  // --- LEGACY METHODS ---
   void setShift(String shift) {
     selectedShift = shift;
     notifyListeners();
@@ -260,7 +283,6 @@ class MarketingProvider extends ChangeNotifier {
   }
 
   void assignProductTarget(String name, double target) {
-    // Basic implementation to avoid error
     productTargets.add({'name': name, 'target': target});
     notifyListeners();
   }

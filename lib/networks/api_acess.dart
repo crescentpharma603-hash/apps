@@ -33,7 +33,11 @@ PatchProfileRx patchProfileRx = PatchProfileRx(
   empty: UserModel(),
   dataFetcher: BehaviorSubject<UserModel>(),
 );
-
+// Add this near the other product/warehouse Rx registrations:
+GetStockLevelsRx getStockLevelsRx = GetStockLevelsRx(
+  empty: [],
+  dataFetcher: BehaviorSubject<List<StockLevelModel>>(),
+);
 PostChangePasswordRx postChangePasswordRx = PostChangePasswordRx(
   empty: null,
   dataFetcher: BehaviorSubject<dynamic>(),

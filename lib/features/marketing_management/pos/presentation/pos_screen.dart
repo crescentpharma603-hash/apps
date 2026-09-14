@@ -22,6 +22,7 @@ class _PosCartItem {
   final ProductModel product;
   final WarehouseModel warehouse;
   final String batchNumber;
+  final String priceType; // ✅ NEW
   int quantity;
   double discountPercentage; // Item-level discount (0-100)
 
@@ -29,34 +30,29 @@ class _PosCartItem {
     required this.product,
     required this.warehouse,
     required this.batchNumber,
+    required this.priceType, // ✅ NEW
     this.quantity = 1,
     this.discountPercentage = 0.0,
   });
 
-  // --- Core Prices ---
-  double get unitPrice =>
-      double.tryParse(product.sellingPrice ?? '0.0') ?? 0.0;
+  // ✅ UPDATED: Get price based on price type
+  double get unitPrice {
+    if (priceType == 'TP') {
+      return double.tryParse(product.tpPrice ?? '0.0') ?? 0.0;
+    } else if (priceType == 'MRP') {
+      return double.tryParse(product.mrpPrice ?? '0.0') ?? 0.0;
+    }
+    return double.tryParse(product.sellingPrice ?? '0.0') ?? 0.0;
+  }
 
   double get vatPercentage =>
       double.tryParse(product.vatPercentage ?? '0.0') ?? 0.0;
 
-  // --- Calculations ---
-  /// Raw amount before any discount
   double get grossAmount => unitPrice * quantity;
-
-  /// Discount amount for this item
   double get itemDiscountAmount => grossAmount * (discountPercentage / 100);
-
-  /// Amount after item discount (taxable amount for this item)
   double get amountAfterDiscount => grossAmount - itemDiscountAmount;
-
-  /// VAT calculated on discounted amount (industry standard)
   double get vatAmount => amountAfterDiscount * (vatPercentage / 100);
-
-  /// Final amount for this item (after discount + VAT)
   double get netAmount => amountAfterDiscount + vatAmount;
-
-  /// Legacy getter for backward compatibility
   double get totalPrice => netAmount;
 
   Map<String, dynamic> toJson() => {
@@ -67,6 +63,7 @@ class _PosCartItem {
     "unitPrice": unitPrice.toStringAsFixed(2),
     "vatPercentage": vatPercentage.toStringAsFixed(2),
     "discountPercentage": discountPercentage.toStringAsFixed(2),
+    "priceType": priceType, // ✅ NEW
   };
 }
 
@@ -108,6 +105,13 @@ class _PosScreenState extends State<PosScreen> {
   final List<_PosCartItem> _cartItems = [];
   final List<PosDraft> _drafts = [];
 
+  // ✅ NEW: Stock and price type variables (ADD THESE HERE)
+  List<StockLevelModel> _availableStock = [];
+  StockLevelModel? _selectedStock;
+  String _priceType = 'TP'; // TP or MRP
+  bool _isLoadingStock = false;
+  StreamSubscription? _stockSubscription;
+
   final _customerSearchController = TextEditingController();
   final _productSearchController = TextEditingController();
   final _qtyController = TextEditingController(text: '1');
@@ -118,10 +122,12 @@ class _PosScreenState extends State<PosScreen> {
   bool _showCustomerResults = false;
   bool _showProductResults = false;
 
+  // ... rest of the code
 
   @override
   void dispose() {
     _debounce?.cancel();
+    _stockSubscription?.cancel(); // ✅ ADD THIS
     _customerSearchController.dispose();
     _productSearchController.dispose();
     _qtyController.dispose();
@@ -252,12 +258,20 @@ class _PosScreenState extends State<PosScreen> {
                 (p) => p.id == productId,
             orElse: () => ProductModel(),
           );
-
           if (product.id != null) {
+            // ✅ Extract price type from draft item
+            String priceType = 'TP'; // Default
+            if (item is api_models.OrderItem) {
+              priceType = (item as dynamic).priceType ?? 'TP';
+            } else if (item is Map) {
+              priceType = item['priceType']?.toString() ?? 'TP';
+            }
+
             _cartItems.add(_PosCartItem(
               product: product,
               warehouse: _selectedWarehouse!,
               batchNumber: batchNumber,
+              priceType: priceType, // ✅ ADD THIS
               quantity: quantity,
               discountPercentage: itemDiscount,
             ));
@@ -517,12 +531,45 @@ class _PosScreenState extends State<PosScreen> {
     });
   }
 
-  void _selectProduct(ProductModel product) {
+  void _selectProduct(ProductModel product) async {
     setState(() {
       _selectedProduct = product;
       _productSearchController.text = product.name ?? '';
       _showProductResults = false;
+      _selectedStock = null;
+      _availableStock = [];
+      _isLoadingStock = true;
     });
+
+    // ✅ Fetch stock levels for this product
+    await _stockSubscription?.cancel();
+    await getStockLevelsRx.fetchStockLevels(productId: product.id);
+
+    _stockSubscription = getStockLevelsRx.getStockLevels.listen(
+          (stockLevels) {
+        if (mounted) {
+          setState(() {
+            _availableStock = stockLevels;
+            _isLoadingStock = false;
+
+            // Auto-select first available stock
+            if (_availableStock.isNotEmpty) {
+              _selectedStock = _availableStock.first;
+              _batchController.text = _selectedStock?.batchNumber ?? '';
+              _selectedWarehouse = _selectedStock?.warehouse;
+            }
+          });
+        }
+      },
+      onError: (_) {
+        if (mounted) {
+          setState(() {
+            _isLoadingStock = false;
+            _availableStock = [];
+          });
+        }
+      },
+    );
   }
 
   // ───────────────────── Cart Helpers ─────────────────────
@@ -533,54 +580,44 @@ class _PosScreenState extends State<PosScreen> {
       return;
     }
 
-    if (_selectedWarehouse == null) {
-      final warehouses = getWarehousesRx.getWarehousesData.valueOrNull ?? [];
-      if (warehouses.isEmpty) {
-        AppToast.error('No warehouses available');
-        return;
-      }
-      setState(() {
-        _selectedWarehouse = warehouses.first;
-      });
+    if (_selectedStock == null) {
+      AppToast.error('No stock available for this product');
+      return;
     }
 
+    // ✅ PARSE QUANTITY FIRST (before using it)
     final quantity = int.tryParse(_qtyController.text);
     if (quantity == null || quantity <= 0) {
       AppToast.error('Please enter a valid quantity');
       return;
     }
 
-    // ✅ SMART BATCH NUMBER LOGIC
-    String batchNumber = _batchController.text.trim();
-    if (batchNumber.isEmpty) {
-      // Use the batch that EXISTS in database (created via Django admin)
-      // Map product IDs to their existing batch numbers
-      final existingBatches = {
-        3: 'BATCH-PARA-001',   // Paracetamol 500mg
-        4: 'BATCH-AMOX-001',   // Amoxicillin 250mg
-        5: 'BATCH-NAPA-001',   // Napa Extra 500mg
-      };
-
-      batchNumber = existingBatches[_selectedProduct!.id] ??
-          'BATCH-${_selectedProduct!.id}-${DateTime.now().year}';
+    // ✅ NOW validate against available stock
+    final availableQty = _selectedStock!.availableQuantity ?? 0;
+    if (quantity > availableQty) {
+      AppToast.error('Only $availableQty units available in stock');
+      return;
     }
 
     setState(() {
       _cartItems.add(_PosCartItem(
         product: _selectedProduct!,
-        warehouse: _selectedWarehouse!,
-        batchNumber: batchNumber,
+        warehouse: _selectedStock!.warehouse!,
+        batchNumber: _selectedStock!.batchNumber ?? '',
+        priceType: _priceType,
         quantity: quantity,
         discountPercentage: 0.0,
       ));
       _selectedProduct = null;
+      _selectedStock = null;
+      _availableStock = [];
       _productSearchController.clear();
       _qtyController.text = '1';
       _batchController.clear();
       _showProductResults = false;
     });
 
-    AppToast.success('Added to cart (Batch: $batchNumber)');
+    AppToast.success('Added to cart (${_priceType}: ৳${_cartItems.last.unitPrice.toStringAsFixed(2)})');
   }
   void _removeFromCart(int index) {
     setState(() => _cartItems.removeAt(index));
@@ -1080,7 +1117,7 @@ class _PosScreenState extends State<PosScreen> {
               const SizedBox(height: 16),
 
               // --- Warehouse Selection ---
-              _buildWarehouseDropdown(),
+             // _buildWarehouseDropdown(),
               const SizedBox(height: 16),
 
               // --- Product Search ---
@@ -1088,7 +1125,7 @@ class _PosScreenState extends State<PosScreen> {
               const SizedBox(height: 16),
 
               // --- Quantity / Batch Input ---
-              if (_selectedProduct != null) _buildProductInput(),
+              if (_selectedProduct != null) _buildStockSelector(),
               const SizedBox(height: 16),
 
               // --- Cart List ---
@@ -1408,41 +1445,7 @@ class _PosScreenState extends State<PosScreen> {
     );
   }
 
-  Widget _buildWarehouseDropdown() {
-    return StreamBuilder<List<WarehouseModel>>(
-      stream: getWarehousesRx.getWarehousesData,
-      builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting &&
-            !snapshot.hasData) {
-          return const Center(child: CircularProgressIndicator());
-        }
-        final warehouses = snapshot.data ?? [];
-        if (warehouses.isEmpty) {
-          return const Padding(
-            padding: EdgeInsets.all(8),
-            child: Text('No warehouses available.'),
-          );
-        }
-        if (_selectedWarehouse == null) {
-          _selectedWarehouse = warehouses.first;
-        }
-        return DropdownButtonFormField<WarehouseModel>(
-          value: _selectedWarehouse,
-          decoration: const InputDecoration(
-            labelText: 'Warehouse',
-            border: OutlineInputBorder(),
-          ),
-          items: warehouses
-              .map((w) =>
-              DropdownMenuItem(
-                  value: w,
-                  child: Text(w.name ?? w.code ?? 'Warehouse')))
-              .toList(),
-          onChanged: (val) => setState(() => _selectedWarehouse = val),
-        );
-      },
-    );
-  }
+
 
   Widget _buildProductSearch() {
     return Column(
@@ -1567,7 +1570,334 @@ class _PosScreenState extends State<PosScreen> {
       ),
     );
   }
+  Widget _buildStockSelector() {
+    if (_selectedProduct == null) return const SizedBox.shrink();
 
+    return Card(
+      elevation: 2,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Product info
+            Text(
+              _selectedProduct!.name ?? 'Product',
+              style: const TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            Text(
+              '${_selectedProduct!.genericName ?? ''}'
+                  '${_selectedProduct!.unit != null ? ' • ${_selectedProduct!.unit}' : ''}',
+              style: TextStyle(color: Colors.grey.shade600),
+            ),
+            const SizedBox(height: 16),
+
+            // ✅ Price Type Selector
+            const Text(
+              'Price Type',
+              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: InkWell(
+                    onTap: () => setState(() => _priceType = 'TP'),
+                    child: Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: _priceType == 'TP'
+                            ? Theme.of(context).primaryColor.withOpacity(0.1)
+                            : Colors.grey.shade100,
+                        border: Border.all(
+                          color: _priceType == 'TP'
+                              ? Theme.of(context).primaryColor
+                              : Colors.grey.shade300,
+                          width: 2,
+                        ),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Trade Price (TP)',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w600,
+                              fontSize: 13,
+                              color: _priceType == 'TP'
+                                  ? Theme.of(context).primaryColor
+                                  : Colors.grey.shade700,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            '৳${_selectedProduct!.tpPrice ?? '0'}',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                              color: _priceType == 'TP'
+                                  ? Theme.of(context).primaryColor
+                                  : Colors.grey.shade700,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: InkWell(
+                    onTap: () => setState(() => _priceType = 'MRP'),
+                    child: Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: _priceType == 'MRP'
+                            ? Colors.orange.withOpacity(0.1)
+                            : Colors.grey.shade100,
+                        border: Border.all(
+                          color: _priceType == 'MRP'
+                              ? Colors.orange
+                              : Colors.grey.shade300,
+                          width: 2,
+                        ),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'MRP',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w600,
+                              fontSize: 13,
+                              color: _priceType == 'MRP'
+                                  ? Colors.orange.shade700
+                                  : Colors.grey.shade700,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            '৳${_selectedProduct!.mrpPrice ?? '0'}',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                              color: _priceType == 'MRP'
+                                  ? Colors.orange.shade700
+                                  : Colors.grey.shade700,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+
+            // ✅ Stock/Batch Selector
+            // ✅ Stock/Batch Selector
+            if (_isLoadingStock)
+              const Center(child: CircularProgressIndicator())
+            else if (_availableStock.isEmpty)
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.red.shade50,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: Colors.red.shade200),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.warning, color: Colors.red.shade700, size: 20),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'No stock available for this product',
+                        style: TextStyle(color: Colors.red.shade700),
+                      ),
+                    ),
+                  ],
+                ),
+              )
+            else ...[
+                const Text(
+                  'Current Batch & Warehouse',
+                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+                ),
+                const SizedBox(height: 8),
+
+                // ✅ FIXED: Overflow-safe dropdown
+                DropdownButtonFormField<StockLevelModel>(
+                  value: _selectedStock,
+                  isExpanded: true,  // ✅ Take full width
+                  decoration: const InputDecoration(
+                    labelText: 'Batch & Warehouse',
+                    border: OutlineInputBorder(),
+                    contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  ),
+                  items: _availableStock.map((stock) {
+                    final batchText = stock.batchNumber ?? 'N/A';
+                    final warehouseName = stock.warehouse?.name ?? 'Unknown';
+                    final available = stock.availableQuantity ?? 0;
+
+                    return DropdownMenuItem<StockLevelModel>(
+                      value: stock,
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.inventory_2,
+                            size: 16,
+                            color: available > 0 ? Colors.green : Colors.red,
+                          ),
+                          const SizedBox(width: 8),
+                          // ✅ Use Flexible to prevent overflow
+                          Flexible(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  batchText,
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                Text(
+                                  '$warehouseName • $available units',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: Colors.grey.shade600,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  }).toList(),
+                  // ✅ Selected item display (also needs overflow handling)
+                  selectedItemBuilder: (context) {
+                    return _availableStock.map((stock) {
+                      final batchText = stock.batchNumber ?? 'N/A';
+                      final available = stock.availableQuantity ?? 0;
+
+                      return Row(
+                        children: [
+                          Icon(
+                            Icons.inventory_2,
+                            size: 16,
+                            color: available > 0 ? Colors.green : Colors.red,
+                          ),
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Text(
+                              '$batchText (${available} units)',
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      );
+                    }).toList();
+                  },
+                  onChanged: (val) {
+                    setState(() {
+                      _selectedStock = val;
+                      _selectedWarehouse = val?.warehouse;
+                    });
+                  },
+                ),
+
+                if (_selectedStock != null) ...[
+                  const SizedBox(height: 8),
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: Colors.green.shade50,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(Icons.inventory, color: Colors.green.shade700, size: 16),
+                            const SizedBox(width: 8),
+                            Text(
+                              'Available: ${_selectedStock!.availableQuantity ?? 0} units',
+                              style: TextStyle(
+                                color: Colors.green.shade700,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (_selectedStock!.expiryDate != null) ...[
+                          const SizedBox(height: 4),
+                          Row(
+                            children: [
+                              Icon(Icons.calendar_today, color: Colors.grey.shade600, size: 14),
+                              const SizedBox(width: 8),
+                              Text(
+                                'Expires: ${_selectedStock!.expiryDate}',
+                                style: TextStyle(
+                                  color: Colors.grey.shade700,
+                                  fontSize: 11,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              ],
+            const SizedBox(height: 16),
+
+            // Quantity
+            TextField(
+              controller: _qtyController,
+              decoration: const InputDecoration(
+                labelText: 'Quantity',
+                border: OutlineInputBorder(),
+                prefixIcon: Icon(Icons.format_list_numbered),
+              ),
+              keyboardType: TextInputType.number,
+            ),
+            const SizedBox(height: 16),
+
+            // Add to cart button
+            ElevatedButton(
+              onPressed: (_selectedProduct != null && _selectedStock != null)
+                  ? _addToCart
+                  : null,
+              child: const Text('Add to Cart'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
   Widget _buildCartList() {
     if (_cartItems.isEmpty) {
       return Container(
@@ -1623,12 +1953,10 @@ class _PosScreenState extends State<PosScreen> {
                   subtitle: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        'Qty: ${item.quantity} × ৳${item.unitPrice
-                            .toStringAsFixed(2)} | Batch: ${item.batchNumber}',
-                        style: TextStyle(color: Colors.grey.shade600,
-                            fontSize: 12),
-                      ),
+                  Text(
+                  'Qty: ${item.quantity} × ৳${item.unitPrice.toStringAsFixed(2)} (${item.priceType}) | Batch: ${item.batchNumber}',
+                  style: TextStyle(color: Colors.grey.shade600, fontSize: 12),
+                ),
                       if (hasDiscount) ...[
                         const SizedBox(height: 2),
                         Row(

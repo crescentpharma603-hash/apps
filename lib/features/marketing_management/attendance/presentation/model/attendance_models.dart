@@ -57,7 +57,7 @@ class OfficeLocationModel {
   int get hashCode => id.hashCode;
 }
 
-// ✅ FIXED: Matches actual API response structure
+// ✅ ENHANCED: Multi-shift support
 class TodayAttendanceModel {
   String? date;
   bool? hasCheckedIn;
@@ -83,7 +83,44 @@ class TodayAttendanceModel {
     }
   }
 
-  // Convenience getters
+  // ✅ NEW: Get record by shift number
+  AttendanceRecord? getRecordByShift(int shiftNumber) {
+    if (records == null || records!.isEmpty) return null;
+    try {
+      return records!.firstWhere((r) => r.shift == shiftNumber);
+    } catch (e) {
+      return null;
+    }
+  }
+
+  // ✅ NEW: Morning shift (shift = 1)
+  AttendanceRecord? get morningShift => getRecordByShift(1);
+
+  // ✅ NEW: Evening shift (shift = 2)
+  AttendanceRecord? get eveningShift => getRecordByShift(2);
+
+  // ✅ NEW: Check if specific shift is checked in
+  bool isShiftCheckedIn(int shiftNumber) {
+    final record = getRecordByShift(shiftNumber);
+    return record != null && record.checkInTime != null && record.checkOutTime == null;
+  }
+
+  // ✅ NEW: Check if specific shift is completed
+  bool isShiftCompleted(int shiftNumber) {
+    final record = getRecordByShift(shiftNumber);
+    return record != null && record.checkInTime != null && record.checkOutTime != null;
+  }
+
+  // ✅ NEW: Get active record ID for specific shift
+  int? getActiveRecordIdForShift(int shiftNumber) {
+    final record = getRecordByShift(shiftNumber);
+    if (record != null && record.checkInTime != null && record.checkOutTime == null) {
+      return record.id;
+    }
+    return null;
+  }
+
+  // Legacy getters (for backward compatibility)
   bool get isCheckedIn => hasCheckedIn == true && checkOutTime == null;
   bool get isCheckedOut => hasCheckedIn == true && checkOutTime != null;
   bool get isCompleted => isCheckedOut;
@@ -100,7 +137,6 @@ class TodayAttendanceModel {
 
   int? get activeRecordId {
     if (records == null || records!.isEmpty) return null;
-    // Find the record that's checked in but not checked out
     final activeRecord = records!.firstWhere(
           (r) => r.checkInTime != null && r.checkOutTime == null,
       orElse: () => records!.first,
@@ -117,7 +153,6 @@ class TodayAttendanceModel {
   }
 }
 
-// ✅ NEW: Attendance record model
 class AttendanceRecord {
   int? id;
   String? username;
@@ -198,9 +233,26 @@ class AttendanceRecord {
       'user': userId,
     };
   }
+
+  // ✅ NEW: Helper to get shift name
+  String get shiftName {
+    switch (shift) {
+      case 1:
+        return 'Morning Shift';
+      case 2:
+        return 'Evening Shift';
+      default:
+        return 'Shift $shift';
+    }
+  }
+
+  // ✅ NEW: Check if this record is active (checked in but not out)
+  bool get isActive => checkInTime != null && checkOutTime == null;
+
+  // ✅ NEW: Check if this record is completed
+  bool get isCompleted => checkInTime != null && checkOutTime != null;
 }
 
-// ✅ FIXED: Matches actual API response structure
 class AttendanceSummaryModel {
   int? month;
   int? year;
@@ -223,7 +275,6 @@ class AttendanceSummaryModel {
   });
 
   AttendanceSummaryModel.fromJson(Map<String, dynamic> json) {
-    // Handle both direct fields and nested summary object
     month = json['month'];
     year = json['year'];
 
@@ -253,7 +304,6 @@ class AttendanceSummaryModel {
   }
 }
 
-// ✅ FIXED: Matches actual API response structure
 class CheckInResponseModel {
   String? message;
   AttendanceRecord? data;
@@ -270,7 +320,6 @@ class CheckInResponseModel {
     }
   }
 
-  // Convenience getters
   int? get id => data?.id;
   String? get checkInTime => data?.checkInTime;
   String? get checkOutTime => data?.checkOutTime;

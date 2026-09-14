@@ -29,7 +29,44 @@ class GetCustomersRx extends RxResponseInt<List<CustomerModel>> {
     }
   }
 }
+class GetStockLevelsRx extends RxResponseInt<List<StockLevelModel>> {
+GetStockLevelsRx({required super.empty, required super.dataFetcher});
 
+ValueStream<List<StockLevelModel>> get getStockLevels => dataFetcher.stream;
+
+Future<void> fetchStockLevels({int? productId}) async {
+  try {
+    String path = Endpoints.stockLevels();
+    if (productId != null) {
+      path += '?product=$productId';
+    }
+
+    Response response = await getHttp(path);
+    if (response.statusCode == 200) {
+      final data = response.data;
+      List<dynamic> results = [];
+
+      // Handle paginated response
+      if (data is Map) {
+        if (data.containsKey('results') && data['results'] is List) {
+          results = data['results'];
+        } else if (data.containsKey('data') && data['data'] is List) {
+          results = data['data'];
+        }
+      } else if (data is List) {
+        results = data;
+      }
+
+      final parsed = results.map((e) => StockLevelModel.fromJson(e)).toList();
+      handleSuccessWithReturn(parsed);
+    } else {
+      handleErrorWithReturn('Failed to fetch stock levels');
+    }
+  } catch (e) {
+    handleErrorWithReturn(e);
+  }
+}
+}
 class PostCustomerRx extends RxResponseInt<CustomerModel> {
   PostCustomerRx({required super.empty, required super.dataFetcher});
 

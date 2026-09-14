@@ -42,6 +42,7 @@ dependencies:
   pin_code_fields: ^9.4.0
   intl: any
   get_it: ^9.2.1
+  geocoding: ^3.0.0
   get_storage: ^2.1.1
   internet_connection_checker: ^3.0.1
   #  device_info_plus: ^11.3.3

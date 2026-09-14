@@ -9,6 +9,7 @@ import '../../../../provider/marketing_provider.dart';
 import '../../../../common_wigdets/app_toast.dart';
 import '../../../../networks/api_acess.dart';
 import './model/attendance_models.dart';
+import 'package:geocoding/geocoding.dart'; // ✅ CORRECT IMPORT
 
 class AttendanceScreen extends StatefulWidget {
   const AttendanceScreen({super.key});
@@ -56,7 +57,32 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
       _getCurrentLocation(),
     ]);
   }
+  Future<String> _getAreaName(Position position) async {
+    try {
+      List<Placemark> placemarks = await placemarkFromCoordinates(
+        position.latitude,
+        position.longitude,
+      );
 
+      if (placemarks.isNotEmpty) {
+        final place = placemarks.first;
+        final area = place.subLocality ?? place.locality ?? place.subAdministrativeArea;
+        final city = place.administrativeArea ?? place.country;
+
+        if (area != null && city != null) {
+          return '$area, $city';
+        } else if (area != null) {
+          return area;
+        } else if (city != null) {
+          return city;
+        }
+      }
+      return 'GPS Location';
+    } catch (e) {
+      print('Geocoding error: $e');
+      return 'GPS Location';
+    }
+  }
   Future<Position?> _getCurrentLocation() async {
     if (!mounted) return null;
 
@@ -157,16 +183,20 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
         _todayAttendance?.checkOutTime != null;
   }
 
-  void _onCheckInCheckOut(MarketingProvider provider) async {
+  void _onCheckInCheckOut(MarketingProvider provider, int shiftNumber) async {
     if (_isProcessing) return;
 
-    if (_isCompleted) {
-      AppToast.info('You have already completed attendance for today');
+    // Check if this specific shift is already completed
+    if (_todayAttendance?.isShiftCompleted(shiftNumber) ?? false) {
+      AppToast.info('This shift is already completed for today');
       return;
     }
 
-    if (_isCheckedIn) {
-      final shouldProceed = await _showCheckoutConfirmationDialog();
+    final isShiftActive = _todayAttendance?.isShiftCheckedIn(shiftNumber) ?? false;
+
+    // Show confirmation dialog for CHECKOUT only
+    if (isShiftActive) {
+      final shouldProceed = await _showCheckoutConfirmationDialog(shiftNumber);
       if (shouldProceed != true) return;
     }
 
@@ -179,19 +209,21 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
       return;
     }
 
-    try {
-      final action = _isCheckedIn ? 'Checking out...' : 'Checking in...';
-      EasyLoading.show(status: action);
+    // ✅ Get area name from coordinates
+    final areaName = await _getAreaName(position);
 
-      int shiftId = provider.selectedShift.contains('Morning') ? 1 : 2;
+    try {
+      final action = isShiftActive ? 'Checking out...' : 'Checking in...';
+      EasyLoading.show(status: action);
 
       final data = {
         "latitude": position.latitude,
         "longitude": position.longitude,
-        "shift": shiftId,
+        "shift": shiftNumber, // ✅ Use the specific shift number
         "check_in_method": "GPS",
-        "checkInLocationName": "GPS Location",
-        "notes": _isCheckedIn ? "End of shift" : "On-time arrival"
+        "check_in_location_name": areaName,
+        "check_out_location_name": areaName,
+        "notes": isShiftActive ? "End of shift" : "On-time arrival"
       };
 
       final response = await postAttendanceRx.toggleAttendance(data);
@@ -199,14 +231,16 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
       EasyLoading.dismiss();
 
       if (response != null && response.id != null) {
-        if (_isCheckedIn) {
-          provider.setCurrentAttendanceId(0);
-          if (provider.isCheckedIn) provider.toggleCheckIn();
-          AppToast.success('Checked Out Successfully!');
+        if (isShiftActive) {
+          // Checked out
+          provider.setAttendanceIdForShift(shiftNumber, null);
+          provider.setShiftCheckedInStatus(shiftNumber, false);
+          AppToast.success('Shift ${shiftNumber == 1 ? "Morning" : "Evening"} - Checked Out!');
         } else {
-          provider.setCurrentAttendanceId(response.id!);
-          provider.toggleCheckIn();
-          AppToast.success('Checked In Successfully!');
+          // Checked in
+          provider.setAttendanceIdForShift(shiftNumber, response.id!);
+          provider.setShiftCheckedInStatus(shiftNumber, true);
+          AppToast.success('Shift ${shiftNumber == 1 ? "Morning" : "Evening"} - Checked In!');
         }
         _fetchTodayAttendance();
       } else {
@@ -223,12 +257,15 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
       if (mounted) setState(() => _isProcessing = false);
     }
   }
-
-  Future<bool?> _showCheckoutConfirmationDialog() async {
+  Future<bool?> _showCheckoutConfirmationDialog(int shiftNumber) async {
     String timeWorked = 'Unknown';
-    if (_todayAttendance?.checkInTime != null) {
+
+    // ✅ Get the record for the specific shift
+    final record = _todayAttendance?.getRecordByShift(shiftNumber);
+
+    if (record?.checkInTime != null) {
       try {
-        final checkInDateTime = DateTime.parse(_todayAttendance!.checkInTime!).toLocal();
+        final checkInDateTime = DateTime.parse(record!.checkInTime!).toLocal();
         final now = DateTime.now();
         final duration = now.difference(checkInDateTime);
         final hours = duration.inHours;
@@ -239,6 +276,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
       }
     }
 
+    final shiftName = shiftNumber == 1 ? 'Morning Shift' : 'Evening Shift';
     final reasonController = TextEditingController();
 
     return showDialog<bool>(
@@ -250,7 +288,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
             children: [
               Icon(Icons.warning_amber_rounded, color: Colors.orange.shade700, size: 28),
               const SizedBox(width: 8),
-              const Expanded(child: Text('Confirm Check Out')),
+              Expanded(child: Text('Confirm Check Out')),
             ],
           ),
           content: SingleChildScrollView(
@@ -258,6 +296,38 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                // ✅ Show which shift is being checked out
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Colors.blue.shade50,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: Colors.blue.shade200),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        shiftNumber == 1 ? Icons.wb_sunny : Icons.nightlight_round,
+                        color: Colors.blue.shade700,
+                        size: 20,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          shiftName,
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.blue.shade900,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+
+                // Time worked info
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
@@ -284,11 +354,18 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                           ),
                         ],
                       ),
-                      if (_todayAttendance?.checkInTime != null) ...[
+                      if (record?.checkInTime != null) ...[
                         const SizedBox(height: 8),
                         Text(
-                          'Checked in at: ${_formatTime(_todayAttendance!.checkInTime!)}',
+                          'Checked in at: ${_formatTime(record!.checkInTime!)}',
                           style: TextStyle(fontSize: 13, color: Colors.grey.shade700),
+                        ),
+                      ],
+                      if (record?.checkInLocationName != null) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          'Location: ${record!.checkInLocationName}',
+                          style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
                         ),
                       ],
                     ],
@@ -296,7 +373,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                 ),
                 const SizedBox(height: 16),
                 const Text(
-                  'Are you sure you want to check out?',
+                  'Are you sure you want to check out from this shift?',
                   style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
                 ),
                 const SizedBox(height: 12),
@@ -385,7 +462,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
               const SizedBox(height: 16),
               _buildMonthlySummaryCard(primaryColor),
               const SizedBox(height: 32),
-              _buildCheckInButton(primaryColor, isCheckedIn, isCompleted),
+              _buildShiftCards(primaryColor, provider),
               const SizedBox(height: 32),
               _buildLocationMap(primaryColor),
             ],
@@ -734,43 +811,193 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     );
   }
 
-  Widget _buildCheckInButton(Color primaryColor, bool isCheckedIn, bool isCompleted) {
+  Widget _buildShiftCards(Color primaryColor, MarketingProvider provider) {
     return Column(
       children: [
-        HoldToConfirmButton(
-          isComplete: isCompleted,
-          isActive: isCheckedIn,
-          isProcessing: _isProcessing,
+        // Morning Shift Card
+        _buildShiftCard(
+          shiftNumber: 1,
+          shiftName: 'Morning Shift',
+          shiftTime: '9:00 AM - 5:00 PM',
+          icon: Icons.wb_sunny,
           primaryColor: primaryColor,
-          onConfirm: () {
-            final provider = context.read<MarketingProvider>();
-            _onCheckInCheckOut(provider);
-          },
+          provider: provider,
         ),
-        const SizedBox(height: 32),
-        Text(
-          isCompleted
-              ? 'Attendance Completed'
-              : (isCheckedIn ? 'Hold to Check Out' : 'Hold to Check In'),
-          style: TextStyle(
-            fontSize: 20,
-            fontWeight: FontWeight.bold,
-            color: isCompleted
-                ? Colors.blue
-                : (isCheckedIn ? Colors.orange : primaryColor),
-          ),
+        const SizedBox(height: 16),
+
+        // Evening Shift Card
+        _buildShiftCard(
+          shiftNumber: 2,
+          shiftName: 'Evening Shift',
+          shiftTime: '3:00 PM - 11:00 PM',
+          icon: Icons.nightlight_round,
+          primaryColor: primaryColor,
+          provider: provider,
         ),
-        if (isCheckedIn && _todayAttendance?.checkInTime != null) ...[
-          const SizedBox(height: 8),
-          Text(
-            'Checked in at ${_formatTime(_todayAttendance!.checkInTime!)}',
-            style: TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w500,
-              color: Colors.grey.shade600,
-            ),
+      ],
+    );
+  }
+
+  Widget _buildShiftCard({
+    required int shiftNumber,
+    required String shiftName,
+    required String shiftTime,
+    required IconData icon,
+    required Color primaryColor,
+    required MarketingProvider provider,
+  }) {
+    final record = _todayAttendance?.getRecordByShift(shiftNumber);
+    final isShiftActive = _todayAttendance?.isShiftCheckedIn(shiftNumber) ?? false;
+    final isShiftCompleted = _todayAttendance?.isShiftCompleted(shiftNumber) ?? false;
+
+    Color statusColor;
+    String statusText;
+    IconData statusIcon;
+
+    if (isShiftCompleted) {
+      statusColor = Colors.blue;
+      statusText = 'Completed';
+      statusIcon = Icons.check_circle;
+    } else if (isShiftActive) {
+      statusColor = Colors.orange;
+      statusText = 'Active';
+      statusIcon = Icons.play_circle;
+    } else {
+      statusColor = Colors.grey;
+      statusText = 'Not Started';
+      statusIcon = Icons.schedule;
+    }
+
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.05),
+            blurRadius: 15,
+            offset: const Offset(0, 5),
           ),
         ],
+      ),
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Header
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: statusColor.withValues(alpha: 0.1),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(icon, color: statusColor, size: 28),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      shiftName,
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    Text(
+                      shiftTime,
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: Colors.grey.shade600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(
+                  color: statusColor.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: statusColor),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(statusIcon, size: 16, color: statusColor),
+                    const SizedBox(width: 4),
+                    Text(
+                      statusText,
+                      style: TextStyle(
+                        color: statusColor,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+
+          // Times
+          if (record != null) ...[
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.grey.shade50,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Column(
+                children: [
+                  if (record.checkInTime != null)
+                    _timeRow('Check In', _formatTime(record.checkInTime!)),
+                  if (record.checkOutTime != null) ...[
+                    const SizedBox(height: 8),
+                    _timeRow('Check Out', _formatTime(record.checkOutTime!)),
+                  ],
+                ],
+              ),
+            ),
+          ],
+
+          const SizedBox(height: 16),
+
+          // Action button
+          HoldToConfirmButton(
+            isComplete: isShiftCompleted,
+            isActive: isShiftActive,
+            isProcessing: _isProcessing,
+            primaryColor: primaryColor,
+            onConfirm: () => _onCheckInCheckOut(provider, shiftNumber),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _timeRow(String label, String time) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 13,
+            color: Colors.grey.shade600,
+          ),
+        ),
+        Text(
+          time,
+          style: const TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
       ],
     );
   }
