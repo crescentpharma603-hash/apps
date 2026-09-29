@@ -29,4 +29,6 @@ abstract class Routes {
   static const TARGET_TRACKING = '/target_tracking';
   static const ATTENDANCE = '/attendance';
   static const REPORTING = '/reporting';
+  static const ALLOWANCE_BILL = '/allowance_bill';
+  static const ALLOWANCE_HISTORY = '/allowance_history';
 }

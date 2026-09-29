@@ -12,6 +12,8 @@ import '../features/marketing_management/dashboard/presentation/marketing_dashbo
 import '../features/marketing_management/target_tracking/presentation/target_tracking_screen.dart';
 import '../features/marketing_management/attendance/presentation/attendance_screen.dart';
 import '../features/marketing_management/reporting/presentation/reporting_screen.dart';
+import '../features/marketing_management/allowance_bills/presentation/allowance_bill_screen.dart';
+import '../features/marketing_management/allowance_bills/presentation/allowance_history_screen.dart';
 
 part 'app_routes.dart';
 
@@ -58,6 +60,14 @@ class AppPages {
     GetPage(
       name: Routes.REPORTING,
       page: () => const ReportingScreen(),
+    ),
+    GetPage(
+      name: Routes.ALLOWANCE_BILL,
+      page: () => const AllowanceBillScreen(),
+    ),
+    GetPage(
+      name: Routes.ALLOWANCE_HISTORY,
+      page: () => const AllowanceHistoryScreen(),
     ),
   ];
 }

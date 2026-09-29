@@ -17,9 +17,11 @@ import '../../distribution/presentation/sample_distribution_screen.dart';
 import '../../closing/presentation/monthly_closing_screen.dart';
 import '../../attendance/presentation/attendance_screen.dart';
 import '../../target_tracking/presentation/target_tracking_screen.dart';
+import '../../allowance_bills/presentation/allowance_bill_screen.dart';
 import 'package:get/get.dart';
 import '../../../../route/app_pages.dart';
 import 'package:flutter_background_service/flutter_background_service.dart';
+import 'package:geolocator/geolocator.dart';
 
 class MarketingDashboardScreen extends StatefulWidget {
   const MarketingDashboardScreen({super.key});
@@ -121,6 +123,61 @@ class _MarketingDashboardScreenState extends State<MarketingDashboardScreen> {
       AppToast.error('Logout failed: $e');
       Get.offAllNamed(Routes.LOGIN);
     }
+  }
+
+  Future<void> _checkLocationAndNavigateToAttendance(BuildContext context) async {
+    // Show explicit warning dialog
+    bool? confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Row(
+          children: [
+            Icon(Icons.my_location, color: Theme.of(context).primaryColor),
+            const SizedBox(width: 8),
+            const Expanded(child: Text('Live Location Access')),
+          ],
+        ),
+        content: const Text('To verify your attendance, we need to capture your live location. Do you want to proceed?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(backgroundColor: Theme.of(context).primaryColor),
+            child: const Text('Proceed', style: TextStyle(color: Colors.white)),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm != true) return;
+
+    bool serviceEnabled;
+    LocationPermission permission;
+
+    serviceEnabled = await Geolocator.isLocationServiceEnabled();
+    if (!serviceEnabled) {
+      AppToast.error('Please enable GPS to use Attendance.');
+      return;
+    }
+
+    permission = await Geolocator.checkPermission();
+    if (permission == LocationPermission.denied) {
+      permission = await Geolocator.requestPermission();
+      if (permission == LocationPermission.denied) {
+        AppToast.error('Location permission is required for Attendance.');
+        return;
+      }
+    }
+    
+    if (permission == LocationPermission.deniedForever) {
+      AppToast.error('Location permission permanently denied. Please enable it in Settings.');
+      return;
+    } 
+
+    Navigator.push(context, MaterialPageRoute(builder: (_) => const AttendanceScreen()));
   }
   Widget _buildDashboardCard({
     required BuildContext context,
@@ -254,7 +311,7 @@ class _MarketingDashboardScreenState extends State<MarketingDashboardScreen> {
             title: const Text('Attendance'),
             onTap: () {
               Navigator.pop(context);
-              Navigator.push(context, MaterialPageRoute(builder: (_) => const AttendanceScreen()));
+              _checkLocationAndNavigateToAttendance(context);
             },
           ),
           ListTile(
@@ -263,6 +320,14 @@ class _MarketingDashboardScreenState extends State<MarketingDashboardScreen> {
             onTap: () {
               Navigator.pop(context);
               Navigator.push(context, MaterialPageRoute(builder: (_) => const TargetTrackingScreen()));
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.receipt_long, color: Colors.indigo),
+            title: const Text('TA/DA Bill'),
+            onTap: () {
+              Navigator.pop(context);
+              Navigator.push(context, MaterialPageRoute(builder: (_) => const AllowanceBillScreen()));
             },
           ),
           const Divider(),
@@ -437,7 +502,14 @@ class _MarketingDashboardScreenState extends State<MarketingDashboardScreen> {
                           title: 'Attendance',
                           icon: Icons.fingerprint,
                           color: Colors.grey,
-                          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AttendanceScreen())),
+                          onTap: () => _checkLocationAndNavigateToAttendance(context),
+                        ),
+                        _buildDashboardCard(
+                          context: context,
+                          title: 'TA/DA Bill',
+                          icon: Icons.receipt_long,
+                          color: Colors.indigo,
+                          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AllowanceBillScreen())),
                         ),
                         _buildDashboardCard(
                           context: context,

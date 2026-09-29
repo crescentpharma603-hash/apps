@@ -34,6 +34,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
 
   // ✅ Loading state to prevent double-taps
   bool _isProcessing = false;
+  StreamSubscription<Position>? _positionStreamSubscription;
 
   @override
   void initState() {
@@ -46,6 +47,8 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     _officeSub?.cancel();
     _todaySub?.cancel();
     _summarySub?.cancel();
+    _positionStreamSubscription?.cancel();
+    _mapController.dispose();
     super.dispose();
   }
 
@@ -108,7 +111,8 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
 
       Position position = await Geolocator.getCurrentPosition(
         desiredAccuracy: LocationAccuracy.high,
-        timeLimit: const Duration(seconds: 10),
+        timeLimit: const Duration(seconds: 15),
+        forceAndroidLocationManager: true, // Bypass Google cache
       );
 
       if (mounted) {
@@ -122,6 +126,28 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
         );
       }
 
+      // Start continuous background stream to refine accuracy (like Google Maps)
+      _positionStreamSubscription?.cancel();
+      _positionStreamSubscription = Geolocator.getPositionStream(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          distanceFilter: 0,
+        ),
+      ).listen((Position newPosition) {
+        if (newPosition.accuracy > 100) return; // Ignore very bad initial pings
+
+        if (mounted) {
+          setState(() {
+            _currentPosition = newPosition;
+            _locationStatus = 'Live tracking...';
+          });
+          _mapController.move(
+            latlong2.LatLng(newPosition.latitude, newPosition.longitude),
+            15.0,
+          );
+        }
+      });
+
       return position;
     } on TimeoutException {
       if (mounted) setState(() => _locationStatus = 'Location timeout');
@@ -130,6 +156,8 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     }
     return null;
   }
+
+
 
   Future<void> _fetchOfficeLocations() async {
     _officeSub?.cancel();
@@ -202,9 +230,37 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
 
     setState(() => _isProcessing = true);
 
-    Position? position = await _getCurrentLocation();
+    // Get the latest position explicitly on button click for maximum accuracy
+    Position? position;
+    try {
+      EasyLoading.show(status: 'Getting your accurate location...');
+      position = await Geolocator.getCurrentPosition(
+        desiredAccuracy: LocationAccuracy.high,
+        timeLimit: const Duration(seconds: 15),
+        forceAndroidLocationManager: true, // Force raw GPS hardware fix
+      );
+    } catch (e) {
+      debugPrint('GPS Fetch Error: $e');
+      position = null; // Strictly do not use cached location
+    }
+    
+    EasyLoading.dismiss();
+
     if (position == null) {
-      AppToast.error('Unable to get location. Please try again.');
+      AppToast.error('Unable to get accurate location. Please enable Precise Location/GPS and try again.');
+      if (mounted) setState(() => _isProcessing = false);
+      return;
+    }
+
+    debugPrint('CURRENT GPS LAT: ${position.latitude}');
+    debugPrint('CURRENT GPS LNG: ${position.longitude}');
+    debugPrint('CURRENT GPS ACCURACY: ${position.accuracy}');
+
+    // Check if the accuracy is very poor (e.g., Cell Tower/Approximate Location)
+    // A cell tower location (like Gulshan) usually has an accuracy of 500m - 2000m.
+    // By keeping the limit at 40m, we completely block these fake cell-tower locations!
+    if (position.accuracy > 40) {
+      AppToast.error('GPS signal is weak (Accuracy: ${position.accuracy.toStringAsFixed(0)}m). Please go near a window or turn on Wi-Fi to get your exact Banani location!');
       if (mounted) setState(() => _isProcessing = false);
       return;
     }
@@ -219,14 +275,18 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
       final data = {
         "latitude": position.latitude,
         "longitude": position.longitude,
-        "shift": shiftNumber, // ✅ Use the specific shift number
-        "check_in_method": "GPS",
-        "check_in_location_name": areaName,
-        "check_out_location_name": areaName,
-        "notes": isShiftActive ? "End of shift" : "On-time arrival"
+        "shift": shiftNumber,
       };
 
+      debugPrint('--- ATTENDANCE API PAYLOAD ---');
+      debugPrint(data.toString());
+      debugPrint('------------------------------');
+
       final response = await postAttendanceRx.toggleAttendance(data);
+
+      debugPrint('--- BACKEND API RESPONSE ---');
+      debugPrint(response.toString());
+      debugPrint('----------------------------');
 
       EasyLoading.dismiss();
 
@@ -259,6 +319,14 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
   }
   Future<bool?> _showCheckoutConfirmationDialog(int shiftNumber) async {
     String timeWorked = 'Unknown';
+    String currentLocationName = 'Fetching location...';
+
+    // ✅ Get current physical coordinates for Check-Out
+    if (_currentPosition != null) {
+      currentLocationName = '${_currentPosition!.latitude}, ${_currentPosition!.longitude}';
+    } else {
+      currentLocationName = 'Location not detected';
+    }
 
     // ✅ Get the record for the specific shift
     final record = _todayAttendance?.getRecordByShift(shiftNumber);
@@ -361,13 +429,20 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                           style: TextStyle(fontSize: 13, color: Colors.grey.shade700),
                         ),
                       ],
-                      if (record?.checkInLocationName != null) ...[
-                        const SizedBox(height: 4),
-                        Text(
-                          'Location: ${record!.checkInLocationName}',
-                          style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
-                        ),
-                      ],
+                      const SizedBox(height: 8),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(Icons.location_on, size: 16, color: Colors.blue.shade700),
+                          const SizedBox(width: 4),
+                          Expanded(
+                            child: Text(
+                              'Current GPS: ${currentLocationName}',
+                              style: TextStyle(fontSize: 12, color: Colors.blue.shade800, fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                        ],
+                      ),
                     ],
                   ),
                 ),
@@ -1012,9 +1087,26 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
       center = const latlong2.LatLng(23.8103, 90.4125);
     }
 
-    return Container(
-      height: 250,
-      width: double.infinity,
+    return Column(
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.info_outline, size: 16, color: Colors.blue.shade700),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'If GPS is inaccurate, tap the map to adjust your location.',
+                style: TextStyle(color: Colors.blue.shade700, fontSize: 12, fontWeight: FontWeight.w600),
+                overflow: TextOverflow.visible,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Container(
+          height: 250,
+          width: double.infinity,
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
@@ -1034,6 +1126,22 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
           options: flutter_map.MapOptions(
             initialCenter: center,
             initialZoom: 15.0,
+            onTap: (tapPosition, point) {
+              setState(() {
+                _currentPosition = Position(
+                  longitude: point.longitude,
+                  latitude: point.latitude,
+                  timestamp: DateTime.now(),
+                  accuracy: 1.0,
+                  altitude: 0.0,
+                  altitudeAccuracy: 0.0,
+                  heading: 0.0,
+                  headingAccuracy: 0.0,
+                  speed: 0.0,
+                  speedAccuracy: 0.0,
+                );
+              });
+            },
           ),
           children: [
             flutter_map.TileLayer(
@@ -1084,6 +1192,8 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
           ],
         ),
       ),
+      ),
+      ],
     );
   }
 }
