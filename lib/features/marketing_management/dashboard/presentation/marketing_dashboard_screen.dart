@@ -265,14 +265,7 @@ class _MarketingDashboardScreenState extends State<MarketingDashboardScreen> {
               Navigator.push(context, MaterialPageRoute(builder: (_) => const PosScreen()));
             },
           ),
-          ListTile(
-            leading: const Icon(Icons.drafts, color: Colors.orange),
-            title: const Text('Bill Drafts'),
-            onTap: () {
-              Navigator.pop(context);
-              Navigator.push(context, MaterialPageRoute(builder: (_) => const DraftsScreen()));
-            },
-          ),
+
           ListTile(
             leading: const Icon(Icons.location_on, color: Colors.red),
             title: const Text('GPS Tracking'),
@@ -281,14 +274,7 @@ class _MarketingDashboardScreenState extends State<MarketingDashboardScreen> {
               Navigator.push(context, MaterialPageRoute(builder: (_) => const GpsTrackingScreen()));
             },
           ),
-          ListTile(
-            leading: const Icon(Icons.local_shipping, color: Colors.teal),
-            title: const Text('Product Booking'),
-            onTap: () {
-              Navigator.pop(context);
-              Navigator.push(context, MaterialPageRoute(builder: (_) => const ProductBookingScreen()));
-            },
-          ),
+
           ListTile(
             leading: const Icon(Icons.card_giftcard, color: Colors.purple),
             title: const Text('Sample Distribution'),
@@ -462,13 +448,7 @@ class _MarketingDashboardScreenState extends State<MarketingDashboardScreen> {
                           color: Colors.blue,
                           onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PosScreen())),
                         ),
-                        _buildDashboardCard(
-                          context: context,
-                          title: 'Bill Drafts',
-                          icon: Icons.drafts,
-                          color: Colors.orange,
-                          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DraftsScreen())),
-                        ),
+
                         _buildDashboardCard(
                           context: context,
                           title: 'GPS Tracking',
@@ -476,13 +456,7 @@ class _MarketingDashboardScreenState extends State<MarketingDashboardScreen> {
                           color: Colors.red,
                           onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const GpsTrackingScreen())),
                         ),
-                        _buildDashboardCard(
-                          context: context,
-                          title: 'Product Booking',
-                          icon: Icons.local_shipping,
-                          color: Colors.teal,
-                          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ProductBookingScreen())),
-                        ),
+
                         _buildDashboardCard(
                           context: context,
                           title: 'Sample Distribution',

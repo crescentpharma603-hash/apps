@@ -102,6 +102,15 @@ class _AllowanceBillScreenState extends State<AllowanceBillScreen> {
     );
   }
 
+  String _getEffectiveValue(dynamic value) {
+    if (value == null) return '';
+    String valStr = value.toString();
+    if (valStr == 'Journey Mode' || valStr == '0.00' || valStr == '0.0' || valStr == '0' || valStr == 'HQ' || valStr == 'Local' || valStr == 'HQ: HQ to Local') {
+      return '';
+    }
+    return valStr;
+  }
+
   Widget _buildDailyExpenseCard(int index) {
     // We use a Map from the controller's observable list
     final line = controller.lines[index];
@@ -116,7 +125,7 @@ class _AllowanceBillScreenState extends State<AllowanceBillScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Header: Date & Station Type
+            // Header: Date
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -145,31 +154,6 @@ class _AllowanceBillScreenState extends State<AllowanceBillScreen> {
                     ],
                   ),
                 ),
-                const SizedBox(width: 8),
-                // Station Type Dropdown
-                SizedBox(
-                  width: 135,
-                  child: DropdownButtonFormField<String>(
-                    isExpanded: true,
-                    value: ['HQ', 'Ex-HQ', 'Outstation', 'OFF_DAY'].contains(line['stationType'] ?? line['station_type']) 
-                        ? (line['stationType'] ?? line['station_type']) 
-                        : 'HQ',
-                    decoration: const InputDecoration(
-                      contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 0),
-                      border: OutlineInputBorder(),
-                    ),
-                    items: ['HQ', 'Ex-HQ', 'Outstation', 'OFF_DAY']
-                        .map((type) => DropdownMenuItem(value: type, child: Text(type, style: const TextStyle(fontSize: 12), overflow: TextOverflow.ellipsis)))
-                        .toList(),
-                    onChanged: isLocked
-                        ? null
-                        : (val) {
-                            line['stationType'] = val;
-                            line['station_type'] = val;
-                            controller.lines[index] = line;
-                          },
-                  ),
-                ),
               ],
             ),
             const Divider(height: 24),
@@ -180,7 +164,8 @@ class _AllowanceBillScreenState extends State<AllowanceBillScreen> {
                 Expanded(
                   child: _buildTextField(
                     label: "From",
-                    initialValue: line['fromLocation'] ?? line['from_location'],
+                    initialValue: _getEffectiveValue(line['fromLocation'] ?? line['from_location']),
+                    hint: "e.g. HQ",
                     isLocked: isLocked,
                     onChanged: (val) {
                       line['fromLocation'] = val;
@@ -192,7 +177,8 @@ class _AllowanceBillScreenState extends State<AllowanceBillScreen> {
                 Expanded(
                   child: _buildTextField(
                     label: "To",
-                    initialValue: line['toLocation'] ?? line['to_location'],
+                    initialValue: _getEffectiveValue(line['toLocation'] ?? line['to_location']),
+                    hint: "e.g. Local",
                     isLocked: isLocked,
                     onChanged: (val) {
                       line['toLocation'] = val;
@@ -210,7 +196,7 @@ class _AllowanceBillScreenState extends State<AllowanceBillScreen> {
                 Expanded(
                   child: _buildTextField(
                     label: "Journey Mode",
-                    initialValue: line['modeOfJourney'] ?? line['mode_of_journey'],
+                    initialValue: _getEffectiveValue(line['modeOfJourney'] ?? line['mode_of_journey']),
                     hint: "Bus, Rickshaw...",
                     isLocked: isLocked,
                     onChanged: (val) {
@@ -223,12 +209,13 @@ class _AllowanceBillScreenState extends State<AllowanceBillScreen> {
                 Expanded(
                   child: _buildTextField(
                     label: "TA Amount",
-                    initialValue: (line['taAmount'] ?? line['ta_amount'])?.toString(),
+                    initialValue: _getEffectiveValue(line['taAmount'] ?? line['ta_amount']),
+                    hint: "0.00",
                     isNumeric: true,
                     isLocked: isLocked,
                     onChanged: (val) {
-                      line['taAmount'] = val;
-                      line['ta_amount'] = val;
+                      line['taAmount'] = double.tryParse(val) ?? 0.0;
+                      line['ta_amount'] = double.tryParse(val) ?? 0.0;
                     },
                   ),
                 ),
@@ -242,12 +229,13 @@ class _AllowanceBillScreenState extends State<AllowanceBillScreen> {
                 Expanded(
                   child: _buildTextField(
                     label: "DA Amount",
-                    initialValue: (line['daAmount'] ?? line['da_amount'])?.toString(),
+                    initialValue: _getEffectiveValue(line['daAmount'] ?? line['da_amount']),
+                    hint: "0.00",
                     isNumeric: true,
                     isLocked: isLocked,
                     onChanged: (val) {
-                      line['daAmount'] = val;
-                      line['da_amount'] = val;
+                      line['daAmount'] = double.tryParse(val) ?? 0.0;
+                      line['da_amount'] = double.tryParse(val) ?? 0.0;
                     },
                   ),
                 ),
@@ -255,12 +243,13 @@ class _AllowanceBillScreenState extends State<AllowanceBillScreen> {
                 Expanded(
                   child: _buildTextField(
                     label: "Other Expenses",
-                    initialValue: (line['otherAmount'] ?? line['other_amount'])?.toString(),
+                    initialValue: _getEffectiveValue(line['otherAmount'] ?? line['other_amount']),
+                    hint: "0.00",
                     isNumeric: true,
                     isLocked: isLocked,
                     onChanged: (val) {
-                      line['otherAmount'] = val;
-                      line['other_amount'] = val;
+                      line['otherAmount'] = double.tryParse(val) ?? 0.0;
+                      line['other_amount'] = double.tryParse(val) ?? 0.0;
                     },
                   ),
                 ),
@@ -271,7 +260,8 @@ class _AllowanceBillScreenState extends State<AllowanceBillScreen> {
             // Description
             _buildTextField(
               label: "Remarks / Description",
-              initialValue: line['description'],
+              initialValue: _getEffectiveValue(line['description']),
+              hint: "Write remarks...",
               isLocked: isLocked,
               onChanged: (val) => line['description'] = val,
             ),

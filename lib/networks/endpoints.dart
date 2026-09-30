@@ -109,6 +109,11 @@ final class Endpoints {
   // Module 9: Monthly Closing Sheet
   static String monthlyClosingSheet() => "/api/marketing/reports/my-closing-sheet/";
 
+  // Allowance Bills (TA/DA)
+  static String allowanceBillGrid(int month, int year) => "/api/allowance-bills/monthly-grid/?month=$month&year=$year";
+  static String saveAllowanceSheet() => "/api/allowance-bills/save-sheet/";
+  static String allowanceBillHistory() => "/api/allowance-bills/my-bills/";
+
   // Module 10: Attendance
   static String shiftCheckIn() => "/api/attendance/check-in/";
   static String shiftCheckOut(int id) => "/api/attendance/$id/check-out/";
