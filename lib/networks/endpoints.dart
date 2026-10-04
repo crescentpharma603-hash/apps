@@ -93,6 +93,7 @@ final class Endpoints {
   static String stockLevels() => "/api/stock-levels/";
   static String listProducts() => "/api/products/";
   static String listWarehouses() => "/api/warehouses/";
+  static String stockTransfers() => "/api/stock-transfers/";
 
   // Module 5, 6, 7: POS, Bill Drafts, Booking
   static String createOrder() => "/api/customer-orders/";

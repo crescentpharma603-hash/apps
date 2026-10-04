@@ -25,7 +25,6 @@ void main() async {
   // 3. Initialize background service
   await initializeBackgroundService();
 
-  // ✅ FIX: Check persistent login state BEFORE runApp
   final bool isLoggedIn = appData.read(kKeyIsLoggedIn) ?? false;
   final String initialRoute = isLoggedIn ? Routes.MARKETING_DASHBOARD : Routes.LOGIN;
 
@@ -50,7 +49,7 @@ class MyApp extends StatelessWidget {
             title: 'Crescent Pharma',
             debugShowCheckedModeBanner: false,
             theme: themeProvider.currentTheme,
-            initialRoute: initialRoute, // ✅ Use the dynamic route
+            initialRoute: initialRoute,
             getPages: AppPages.routes,
             builder: EasyLoading.init(),
           );

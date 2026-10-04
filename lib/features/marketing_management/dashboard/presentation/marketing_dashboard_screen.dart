@@ -18,6 +18,7 @@ import '../../closing/presentation/monthly_closing_screen.dart';
 import '../../attendance/presentation/attendance_screen.dart';
 import '../../target_tracking/presentation/target_tracking_screen.dart';
 import '../../allowance_bills/presentation/allowance_bill_screen.dart';
+import '../../stock_transfer/presentation/stock_transfer_screen.dart';
 import 'package:get/get.dart';
 import '../../../../route/app_pages.dart';
 import 'package:flutter_background_service/flutter_background_service.dart';
@@ -32,9 +33,12 @@ class MarketingDashboardScreen extends StatefulWidget {
 }
 
 class _MarketingDashboardScreenState extends State<MarketingDashboardScreen> {
+  bool _isSuperUser = false;
+
   @override
   void initState() {
     super.initState();
+    _isSuperUser = appData.read('is_superuser') ?? false;
     getLiveSalesRx.fetchSalesAndCommission();
   }
 
@@ -316,6 +320,15 @@ class _MarketingDashboardScreenState extends State<MarketingDashboardScreen> {
               Navigator.push(context, MaterialPageRoute(builder: (_) => const AllowanceBillScreen()));
             },
           ),
+          if (_isSuperUser)
+            ListTile(
+              leading: const Icon(Icons.swap_horiz, color: Colors.orange),
+              title: const Text('Stock Transfer'),
+              onTap: () {
+                Navigator.pop(context);
+                Navigator.push(context, MaterialPageRoute(builder: (_) => const StockTransferScreen()));
+              },
+            ),
           const Divider(),
           ListTile(
             leading: const Icon(Icons.logout, color: Colors.redAccent),
@@ -492,6 +505,14 @@ class _MarketingDashboardScreenState extends State<MarketingDashboardScreen> {
                           color: Colors.grey,
                           onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TargetTrackingScreen())),
                         ),
+                        if (_isSuperUser)
+                          _buildDashboardCard(
+                            context: context,
+                            title: 'Stock Transfer',
+                            icon: Icons.swap_horiz,
+                            color: Colors.orange,
+                            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const StockTransferScreen())),
+                          ),
                       ]),
                     ),
                   ),

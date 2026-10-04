@@ -45,8 +45,10 @@ class PostLoginRx extends RxResponseInt<LoginResponseModel> {
           if (parsed.user?.id != null) {
             appData.write(kKeyUserID, parsed.user!.id);
             appData.write(kKeyUserName, parsed.user!.username ?? '');
+            appData.write('is_superuser', parsed.user!.isSuperuser ?? false);
             await prefs.setInt('user_id', parsed.user!.id!);  // ✅ For background
             await prefs.setString('username', parsed.user!.username ?? '');
+            await prefs.setBool('is_superuser', parsed.user!.isSuperuser ?? false);
           }
 
           // Update Dio headers for subsequent API calls

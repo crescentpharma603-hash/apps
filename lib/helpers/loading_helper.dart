@@ -7,7 +7,7 @@ import 'navigation_service.dart';
 extension Loader on Future {
   Future<dynamic> waitingForLogin() async {
     showDialog(
-      context: NavigationService.context,
+      context: NavigationService.context!,
       barrierColor: Colors.transparent,
       builder: (context) => loadingIndicatorCircle(context: context),
     );
@@ -25,7 +25,7 @@ extension Loader on Future {
 
   Future<dynamic> waitingForFuture() async {
     showDialog(
-      context: NavigationService.context,
+      context: NavigationService.context!,
       barrierColor: Colors.transparent,
       builder: (context) => loadingIndicatorCircle(context: context),
     );
@@ -43,7 +43,7 @@ extension Loader on Future {
 
   Future<dynamic> waitingResponse() async {
     showDialog(
-      context: NavigationService.context,
+      context: NavigationService.context!,
       barrierColor: Colors.transparent,
       builder: (context) => const SizedBox.shrink(),
     );
@@ -61,7 +61,7 @@ extension Loader on Future {
 
   Future<dynamic> waitingAddToCart() async {
     showDialog(
-      context: NavigationService.context,
+      context: NavigationService.context!,
       builder:
           (context) => Center(
             child: shimmer(context: context, name: AssetsLotties.dataEmpty),
@@ -84,7 +84,7 @@ extension Loader on Future {
       // barrierDismissible: false,
       // ignore: deprecated_member_use
       // barrierColor: AppColors.cF4F4F4.withOpacity(.8),
-      context: NavigationService.context,
+      context: NavigationService.context!,
       builder:
           (context) => Center(
             child: shimmer(
@@ -108,7 +108,7 @@ extension Loader on Future {
 
   Future<dynamic> waitingForFutureWithoutBg() async {
     showDialog(
-      context: NavigationService.context,
+      context: NavigationService.context!,
       builder: (context) => loadingIndicatorCircle(context: context),
     );
 
@@ -125,7 +125,7 @@ extension Loader on Future {
   Future<void> waitingForFuturewithTime() async {
     try {
       showDialog(
-        context: NavigationService.context,
+        context: NavigationService.context!,
         barrierColor: Colors.black,
         builder: (context) => loadingIndicatorCircle(context: context),
       );
@@ -133,10 +133,10 @@ extension Loader on Future {
       NavigationService.goBack;
       if (result) {
         showDialog(
-          context: NavigationService.context,
+          context: NavigationService.context!,
           builder:
               (context) => shimmer(
-                context: NavigationService.context,
+                context: context,
                 name: AssetsLotties.dataEmpty,
                 size: 120,
               ),
@@ -156,10 +156,10 @@ extension Loader on Future {
       bool result = await this;
       if (result) {
         showDialog(
-          context: NavigationService.context,
+          context: NavigationService.context!,
           builder:
               (context) => shimmer(
-                context: NavigationService.context,
+                context: context,
                 name: AssetsLotties.dataEmpty,
                 size: 120,
               ),
@@ -178,10 +178,10 @@ extension Loader on Future {
     bool retunValue = await then(
       (value) async {
         showDialog(
-          context: NavigationService.context,
+          context: NavigationService.context!,
           builder:
               (context) => shimmer(
-                context: NavigationService.context,
+                context: context,
                 name: AssetsLotties.dataEmpty,
                 size: 120,
               ),
@@ -219,9 +219,9 @@ extension Loader on Future {
   //           value.status == true) {
   //         // Show success dialog
   //         showDialog(
-  //           context: NavigationService.context,
+  //           context: NavigationService.context!,
   //           builder: (context) => shimmer(
-  //               context: NavigationService.context,
+  //               context: NavigationService.context!,
   //               name: Assets.lottie.success,
   //               size: 120.sp),
   //         );
