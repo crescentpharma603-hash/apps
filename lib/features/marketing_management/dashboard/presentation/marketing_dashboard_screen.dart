@@ -10,15 +10,14 @@ import '../../../../constants/app_constants.dart';
 import '../../../../helpers/di.dart';
 import '../presentation/model/report_models.dart';
 import '../../pos/presentation/pos_screen.dart';
-import '../../pos/presentation/drafts_screen.dart';
 import '../../tracking/presentation/gps_tracking_screen.dart';
-import '../../booking/presentation/product_booking_screen.dart';
 import '../../distribution/presentation/sample_distribution_screen.dart';
 import '../../closing/presentation/monthly_closing_screen.dart';
 import '../../attendance/presentation/attendance_screen.dart';
 import '../../target_tracking/presentation/target_tracking_screen.dart';
 import '../../allowance_bills/presentation/allowance_bill_screen.dart';
 import '../../stock_transfer/presentation/stock_transfer_screen.dart';
+import '../../product_master/presentation/product_stock_master_screen.dart';
 import 'package:get/get.dart';
 import '../../../../route/app_pages.dart';
 import 'package:flutter_background_service/flutter_background_service.dart';
@@ -320,7 +319,15 @@ class _MarketingDashboardScreenState extends State<MarketingDashboardScreen> {
               Navigator.push(context, MaterialPageRoute(builder: (_) => const AllowanceBillScreen()));
             },
           ),
-          if (_isSuperUser)
+          if (_isSuperUser) ...[
+            ListTile(
+              leading: const Icon(Icons.inventory, color: Colors.teal),
+              title: const Text('Product & Stock Master'),
+              onTap: () {
+                Navigator.pop(context);
+                Navigator.push(context, MaterialPageRoute(builder: (_) => const ProductStockMasterScreen()));
+              },
+            ),
             ListTile(
               leading: const Icon(Icons.swap_horiz, color: Colors.orange),
               title: const Text('Stock Transfer'),
@@ -329,6 +336,7 @@ class _MarketingDashboardScreenState extends State<MarketingDashboardScreen> {
                 Navigator.push(context, MaterialPageRoute(builder: (_) => const StockTransferScreen()));
               },
             ),
+          ],
           const Divider(),
           ListTile(
             leading: const Icon(Icons.logout, color: Colors.redAccent),
@@ -505,7 +513,14 @@ class _MarketingDashboardScreenState extends State<MarketingDashboardScreen> {
                           color: Colors.grey,
                           onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TargetTrackingScreen())),
                         ),
-                        if (_isSuperUser)
+                        if (_isSuperUser) ...[
+                          _buildDashboardCard(
+                            context: context,
+                            title: 'Product & Stock Master',
+                            icon: Icons.inventory,
+                            color: Colors.teal,
+                            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ProductStockMasterScreen())),
+                          ),
                           _buildDashboardCard(
                             context: context,
                             title: 'Stock Transfer',
@@ -513,6 +528,7 @@ class _MarketingDashboardScreenState extends State<MarketingDashboardScreen> {
                             color: Colors.orange,
                             onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const StockTransferScreen())),
                           ),
+                        ],
                       ]),
                     ),
                   ),

@@ -89,11 +89,12 @@ final class Endpoints {
   static String addPharmacy() => "/api/customers/";
 
   // Module 4: Products & Inventory
-  // Add this in the "Module 4: Products & Inventory" section:
   static String stockLevels() => "/api/stock-levels/";
   static String listProducts() => "/api/products/";
   static String listWarehouses() => "/api/warehouses/";
   static String stockTransfers() => "/api/stock-transfers/";
+  static String adjustStock() => "/api/stock-movements/adjust/";
+  static String recordMovement() => "/api/stock-movements/record-movement/";
 
   // Module 5, 6, 7: POS, Bill Drafts, Booking
   static String createOrder() => "/api/customer-orders/";
