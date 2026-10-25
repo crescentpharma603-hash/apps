@@ -1,6 +1,7 @@
+import 'package:flutter/foundation.dart';
 import 'package:dio/dio.dart';
 import 'package:rxdart/rxdart.dart';
-import 'package:shared_preferences/shared_preferences.dart';  // ✅ ADD
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../../../../networks/dio/dio.dart';
 import '../../../../../networks/endpoints.dart';
 import '../../../../../networks/rx_base.dart';
@@ -45,10 +46,25 @@ class PostLoginRx extends RxResponseInt<LoginResponseModel> {
           if (parsed.user?.id != null) {
             appData.write(kKeyUserID, parsed.user!.id);
             appData.write(kKeyUserName, parsed.user!.username ?? '');
+            if (parsed.user!.roleStr != null) {
+              appData.write('role_name', parsed.user!.roleStr);
+            }
             appData.write('is_superuser', parsed.user!.isSuperuser ?? false);
             await prefs.setInt('user_id', parsed.user!.id!);  // ✅ For background
             await prefs.setString('username', parsed.user!.username ?? '');
+            if (parsed.user!.roleStr != null) {
+              await prefs.setString('role_name', parsed.user!.roleStr!);
+            }
             await prefs.setBool('is_superuser', parsed.user!.isSuperuser ?? false);
+
+            debugPrint('====================================');
+            debugPrint('🔑 [LOGIN SUCCESS USER INFO]');
+            debugPrint('👤 ID: ${parsed.user!.id}');
+            debugPrint('👤 Username: ${parsed.user!.username}');
+            debugPrint('🏷️ Role: ${parsed.user!.roleStr}');
+            debugPrint('👑 isSuperuser (calculated): ${parsed.user!.isSuperuser}');
+            debugPrint('💾 Stored in appData: is_superuser = ${appData.read('is_superuser')}, role_name = ${appData.read('role_name')}');
+            debugPrint('====================================');
           }
 
           // Update Dio headers for subsequent API calls

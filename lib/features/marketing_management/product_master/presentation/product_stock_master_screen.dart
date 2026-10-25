@@ -4,6 +4,7 @@ import '../../../../helpers/di.dart';
 import '../data/models/product_stock_models.dart';
 import '../data/product_stock_service.dart';
 import 'adjust_stock_screen.dart';
+import '../../stock_transfer/presentation/stock_transfer_screen.dart';
 
 class ProductStockMasterScreen extends StatefulWidget {
   const ProductStockMasterScreen({super.key});
@@ -281,6 +282,19 @@ class _ProductStockMasterScreenState extends State<ProductStockMasterScreen>
         foregroundColor: Colors.white,
         actions: [
           if (_isSuperAdmin) ...[
+            IconButton(
+              icon: const Icon(Icons.swap_horiz_rounded),
+              tooltip: 'Stock Transfer',
+              onPressed: () async {
+                await Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => const StockTransferScreen(),
+                  ),
+                );
+                _loadAllData();
+              },
+            ),
             IconButton(
               icon: const Icon(Icons.add_box_rounded),
               tooltip: 'Create New Product',

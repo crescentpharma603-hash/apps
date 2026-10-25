@@ -11,12 +11,10 @@ import '../../../../helpers/di.dart';
 import '../presentation/model/report_models.dart';
 import '../../pos/presentation/pos_screen.dart';
 import '../../tracking/presentation/gps_tracking_screen.dart';
-import '../../distribution/presentation/sample_distribution_screen.dart';
 import '../../closing/presentation/monthly_closing_screen.dart';
 import '../../attendance/presentation/attendance_screen.dart';
 import '../../target_tracking/presentation/target_tracking_screen.dart';
 import '../../allowance_bills/presentation/allowance_bill_screen.dart';
-import '../../stock_transfer/presentation/stock_transfer_screen.dart';
 import '../../product_master/presentation/product_stock_master_screen.dart';
 import 'package:get/get.dart';
 import '../../../../route/app_pages.dart';
@@ -34,10 +32,23 @@ class MarketingDashboardScreen extends StatefulWidget {
 class _MarketingDashboardScreenState extends State<MarketingDashboardScreen> {
   bool _isSuperUser = false;
 
+  bool _checkIsSuperUser() {
+    final isSuper = appData.read('is_superuser') ?? false;
+    final roleName = appData.read('role_name') as String?;
+    final username = appData.read(kKeyUserName);
+    final userId = appData.read(kKeyUserID);
+
+    final result = (isSuper == true) || (roleName != null && roleName.toLowerCase().contains('super admin'));
+
+    debugPrint('📊 [DASHBOARD USER CHECK] User: $username (ID: $userId) | role: $roleName | is_superuser: $isSuper => HAS_SUPER_ACCESS: $result');
+
+    return result;
+  }
+
   @override
   void initState() {
     super.initState();
-    _isSuperUser = appData.read('is_superuser') ?? false;
+    _isSuperUser = _checkIsSuperUser();
     getLiveSalesRx.fetchSalesAndCommission();
   }
 
@@ -92,6 +103,8 @@ class _MarketingDashboardScreenState extends State<MarketingDashboardScreen> {
       await appData.remove('refresh_token');
       await appData.remove(kKeyUserID);
       await appData.remove(kKeyUserName);
+      await appData.remove('role_name');
+      await appData.remove('is_superuser');
       await appData.write(kKeyIsLoggedIn, false);
       await appData.remove('is_gps_tracking_active');
 
@@ -101,6 +114,8 @@ class _MarketingDashboardScreenState extends State<MarketingDashboardScreen> {
       await prefs.remove('refresh_token');
       await prefs.remove('user_id');
       await prefs.remove('username');
+      await prefs.remove('role_name');
+      await prefs.remove('is_superuser');
       await prefs.setBool('is_logged_in', false);
       await prefs.setBool('is_gps_tracking_active', false);
 
@@ -225,7 +240,7 @@ class _MarketingDashboardScreenState extends State<MarketingDashboardScreen> {
     );
   }
 
-  Widget _buildDrawer(BuildContext context) {
+  Widget _buildDrawer(BuildContext context, bool isSuperUser) {
     return Drawer(
       child: ListView(
         padding: EdgeInsets.zero,
@@ -279,14 +294,6 @@ class _MarketingDashboardScreenState extends State<MarketingDashboardScreen> {
           ),
 
           ListTile(
-            leading: const Icon(Icons.card_giftcard, color: Colors.purple),
-            title: const Text('Sample Distribution'),
-            onTap: () {
-              Navigator.pop(context);
-              Navigator.push(context, MaterialPageRoute(builder: (_) => const SampleDistributionScreen()));
-            },
-          ),
-          ListTile(
             leading: const Icon(Icons.assessment, color: Colors.green),
             title: const Text('Monthly Closing'),
             onTap: () {
@@ -319,7 +326,7 @@ class _MarketingDashboardScreenState extends State<MarketingDashboardScreen> {
               Navigator.push(context, MaterialPageRoute(builder: (_) => const AllowanceBillScreen()));
             },
           ),
-          if (_isSuperUser) ...[
+          if (isSuperUser)
             ListTile(
               leading: const Icon(Icons.inventory, color: Colors.teal),
               title: const Text('Product & Stock Master'),
@@ -328,15 +335,6 @@ class _MarketingDashboardScreenState extends State<MarketingDashboardScreen> {
                 Navigator.push(context, MaterialPageRoute(builder: (_) => const ProductStockMasterScreen()));
               },
             ),
-            ListTile(
-              leading: const Icon(Icons.swap_horiz, color: Colors.orange),
-              title: const Text('Stock Transfer'),
-              onTap: () {
-                Navigator.pop(context);
-                Navigator.push(context, MaterialPageRoute(builder: (_) => const StockTransferScreen()));
-              },
-            ),
-          ],
           const Divider(),
           ListTile(
             leading: const Icon(Icons.logout, color: Colors.redAccent),
@@ -350,11 +348,13 @@ class _MarketingDashboardScreenState extends State<MarketingDashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isSuperUser = _checkIsSuperUser();
+
     return WillPopScope(
       onWillPop: _showExitConfirmation,
       child: Scaffold(
         backgroundColor: Colors.grey[50],
-        drawer: _buildDrawer(context),
+        drawer: _buildDrawer(context, isSuperUser),
         appBar: AppBar(
           title: const Text('Marketing Dashboard'),
           centerTitle: true,
@@ -371,6 +371,11 @@ class _MarketingDashboardScreenState extends State<MarketingDashboardScreen> {
         ),
         body: RefreshIndicator(
           onRefresh: () async {
+            if (mounted) {
+              setState(() {
+                _isSuperUser = _checkIsSuperUser();
+              });
+            }
             await getLiveSalesRx.fetchSalesAndCommission();
           },
           child: Consumer<MarketingProvider>(
@@ -477,14 +482,6 @@ class _MarketingDashboardScreenState extends State<MarketingDashboardScreen> {
                           color: Colors.red,
                           onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const GpsTrackingScreen())),
                         ),
-
-                        _buildDashboardCard(
-                          context: context,
-                          title: 'Sample Distribution',
-                          icon: Icons.card_giftcard,
-                          color: Colors.purple,
-                          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SampleDistributionScreen())),
-                        ),
                         _buildDashboardCard(
                           context: context,
                           title: 'Monthly Closing',
@@ -513,7 +510,7 @@ class _MarketingDashboardScreenState extends State<MarketingDashboardScreen> {
                           color: Colors.grey,
                           onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TargetTrackingScreen())),
                         ),
-                        if (_isSuperUser) ...[
+                        if (isSuperUser)
                           _buildDashboardCard(
                             context: context,
                             title: 'Product & Stock Master',
@@ -521,14 +518,6 @@ class _MarketingDashboardScreenState extends State<MarketingDashboardScreen> {
                             color: Colors.teal,
                             onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ProductStockMasterScreen())),
                           ),
-                          _buildDashboardCard(
-                            context: context,
-                            title: 'Stock Transfer',
-                            icon: Icons.swap_horiz,
-                            color: Colors.orange,
-                            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const StockTransferScreen())),
-                          ),
-                        ],
                       ]),
                     ),
                   ),

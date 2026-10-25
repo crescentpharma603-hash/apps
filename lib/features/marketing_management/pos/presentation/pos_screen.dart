@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_easyloading/flutter_easyloading.dart';
@@ -9,6 +9,7 @@ import '../../../../provider/app_models.dart';
 import 'model/pos_models.dart';
 // ✅ ADD THIS EXPLICIT IMPORT with alias to avoid conflict
 import '../../booking/presentation/model/order_model.dart' as api_models;
+import '../data/pos_invoice_pdf_service.dart';
 extension IterableExtension<T> on Iterable<T> {
   T? firstWhereOrNull(bool Function(T) test) {
     for (var element in this) {
@@ -978,37 +979,74 @@ class _PosScreenState extends State<PosScreen> {
                     bottomRight: Radius.circular(16),
                   ),
                 ),
-                child: Row(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
+                    // Download Invoice PDF Button
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton.icon(
                         onPressed: () {
-                          Navigator.pop(ctx);
-                          _clearCart();
+                          PosInvoicePdfService.generateAndDownloadInvoice(
+                            order: order,
+                            cartItems: List.from(_cartItems),
+                            subtotal: _cartTotal,
+                            orderDiscountAmount: _discountAmount,
+                            orderDiscountPercentage: _discountPercentage,
+                            totalAmount: _finalTotal,
+                            customer: _selectedCustomer,
+                          );
                         },
-                        icon: const Icon(Icons.add, size: 18),
-                        label: const Text('New'),
-                        style: OutlinedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 12),
+                        icon: const Icon(Icons.picture_as_pdf, size: 20),
+                        label: const Text(
+                          'Download Invoice (PDF)',
+                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.green.shade700,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          elevation: 2,
                         ),
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: ElevatedButton.icon(
-                        onPressed: () {
-                          Navigator.pop(ctx);
-                          Navigator.pop(context);
-                          _clearCart();
-                        },
-                        icon: const Icon(Icons.home, size: 18),
-                        label: const Text('Home'),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: Theme.of(context).primaryColor,
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(vertical: 12),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: () {
+                              Navigator.pop(ctx);
+                              _clearCart();
+                            },
+                            icon: const Icon(Icons.add, size: 18),
+                            label: const Text('New'),
+                            style: OutlinedButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                            ),
+                          ),
                         ),
-                      ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: ElevatedButton.icon(
+                            onPressed: () {
+                              Navigator.pop(ctx);
+                              Navigator.pop(context);
+                              _clearCart();
+                            },
+                            icon: const Icon(Icons.home, size: 18),
+                            label: const Text('Home'),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: Theme.of(context).primaryColor,
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),

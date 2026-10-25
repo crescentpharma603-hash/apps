@@ -85,7 +85,9 @@ class UserModel {
     contact = json['contact'];
     locationBoundedAttendance =
         json['locationBoundedAttendance'] ?? json['location_bounded_attendance'];
-    isSuperuser = json['isSuperuser'] ?? json['is_superuser'] ?? false;
+    final rawSuperuser = json['isSuperuser'] ?? json['is_superuser'] ?? false;
+    final isRoleSuperAdmin = (roleStr != null && roleStr!.toLowerCase().contains('super admin'));
+    isSuperuser = (rawSuperuser == true) || isRoleSuperAdmin;
   }
 
   Map<String, dynamic> toJson() {
