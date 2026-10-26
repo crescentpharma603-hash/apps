@@ -10,7 +10,7 @@ class CustomThemeProvider extends ChangeNotifier {
   ThemeData get currentTheme => _isDarkMode ? dark : light;
 
   CustomThemeProvider() {
-    _loadThemeFromPrefs();
+    _isDarkMode = appData.read('isDarkMode') ?? false;
   }
 
   void toggleTheme(bool isDark) async {
@@ -19,11 +19,6 @@ class CustomThemeProvider extends ChangeNotifier {
       notifyListeners();
       await _saveThemeToPrefs();
     }
-  }
-
-  Future<void> _loadThemeFromPrefs() async {
-    _isDarkMode = appData.read('isDarkMode') ?? false;
-    notifyListeners();
   }
 
   Future<void> _saveThemeToPrefs() async {

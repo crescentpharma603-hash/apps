@@ -37,11 +37,10 @@ class _LoginScreenState extends State<LoginScreen> {
     try {
       EasyLoading.show(status: 'Logging in...');
       await postLoginRx.login(username, password);
-      EasyLoading.dismiss();
+      await EasyLoading.dismiss();
       Get.offAllNamed(Routes.MARKETING_DASHBOARD);
     } catch (e) {
-      // The RxResponseInt handleErrorWithReturn already handles showing the toast
-      // and dismissing the EasyLoading. We just catch it here to prevent navigation.
+      await EasyLoading.dismiss();
     }
   }
 

@@ -38,22 +38,20 @@ class MyApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final customTheme = CustomThemeProvider();
+
     return MultiProvider(
       providers: [
-        ChangeNotifierProvider(create: (_) => CustomThemeProvider()),
+        ChangeNotifierProvider(create: (_) => customTheme),
         ChangeNotifierProvider(create: (_) => MarketingProvider()),
       ],
-      child: Consumer<CustomThemeProvider>(
-        builder: (context, themeProvider, child) {
-          return GetMaterialApp(
-            title: 'Crescent Pharma',
-            debugShowCheckedModeBanner: false,
-            theme: themeProvider.currentTheme,
-            initialRoute: initialRoute,
-            getPages: AppPages.routes,
-            builder: EasyLoading.init(),
-          );
-        },
+      child: GetMaterialApp(
+        title: 'Crescent Pharma',
+        debugShowCheckedModeBanner: false,
+        theme: customTheme.currentTheme,
+        initialRoute: initialRoute,
+        getPages: AppPages.routes,
+        builder: EasyLoading.init(),
       ),
     );
   }

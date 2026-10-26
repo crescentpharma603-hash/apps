@@ -72,17 +72,35 @@ class PostCustomerRx extends RxResponseInt<CustomerModel> {
 
   ValueStream<CustomerModel> get getCustomer => dataFetcher.stream;
 
-  Future<void> addCustomer(Map<String, dynamic> data) async {
+  Future<CustomerModel?> addCustomer(Map<String, dynamic> data) async {
     try {
-      Response response = await postHttp(Endpoints.addPharmacy(), data);
-      if (response.statusCode == 201) {
+      Response response = await postHttp(Endpoints.addCustomer(), data);
+      if (response.statusCode == 201 || response.statusCode == 200) {
         final parsed = CustomerModel.fromJson(response.data);
         handleSuccessWithReturn(parsed);
+        return parsed;
       } else {
-        handleErrorWithReturn('Failed to add customer');
+        throw 'Failed to add customer (Status ${response.statusCode})';
       }
+    } on DioException catch (e) {
+      String msg = 'Failed to add customer';
+      if (e.response?.data != null) {
+        final d = e.response!.data;
+        if (d is Map) {
+          final entries = d.entries.map((entry) {
+            final val = entry.value is List ? (entry.value as List).join(", ") : entry.value;
+            return '${entry.key}: $val';
+          }).toList();
+          msg = entries.join('\n');
+        } else if (d is String) {
+          msg = d;
+        }
+      } else if (e.message != null && e.message!.isNotEmpty) {
+        msg = e.message!;
+      }
+      throw msg;
     } catch (e) {
-      handleErrorWithReturn(e);
+      throw e.toString();
     }
   }
 }

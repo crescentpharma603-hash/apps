@@ -1,5 +1,7 @@
 import 'dart:io';
+import 'dart:typed_data';
 import 'dart:ui';
+import 'package:flutter/services.dart' show rootBundle, ByteData;
 import 'package:flutter_easyloading/flutter_easyloading.dart';
 import 'package:intl/intl.dart';
 import 'package:open_file/open_file.dart';
@@ -95,35 +97,54 @@ class PosInvoicePdfService {
       const double headerY = 16.0;
 
       // --- Column A: Brand Logo & Title (Left) ---
-      final Rect logoBounds = const Rect.fromLTWH(0, headerY, 38, 38);
-      _drawRoundedRect(
-        graphics,
-        bounds: logoBounds,
-        radius: 6,
-        brush: greenBrush,
-      );
+      bool logoDrawn = false;
+      try {
+        final ByteData logoData =
+            await rootBundle.load('assets/images/crescent_invoice_logo.png');
+        final Uint8List logoBytes = logoData.buffer.asUint8List();
+        final PdfBitmap logoBitmap = PdfBitmap(logoBytes);
+        const double logoHeight = 44.0;
+        final double logoWidth = logoHeight * (221.0 / 75.0); // ~129.6 pt
+        graphics.drawImage(
+          logoBitmap,
+          Rect.fromLTWH(0, headerY - 2, logoWidth, logoHeight),
+        );
+        logoDrawn = true;
+      } catch (_) {
+        logoDrawn = false;
+      }
 
-      // Medical symbol inside logo: White caduceus curve + red crescent + "CP"
-      final PdfPen whitePen2 = PdfPen(PdfColor(255, 255, 255), width: 1.8);
-      final PdfPen redPen2 = PdfPen(brandRed, width: 1.8);
-      graphics.drawLine(whitePen2, Offset(logoBounds.left + 19, logoBounds.top + 7), Offset(logoBounds.left + 19, logoBounds.top + 23));
-      graphics.drawArc(Rect.fromLTWH(logoBounds.left + 13, logoBounds.top + 8, 12, 8), 0, 180, pen: redPen2);
-      graphics.drawArc(Rect.fromLTWH(logoBounds.left + 13, logoBounds.top + 14, 12, 8), 180, 180, pen: whitePen2);
+      if (!logoDrawn) {
+        final Rect logoBounds = const Rect.fromLTWH(0, headerY, 38, 38);
+        _drawRoundedRect(
+          graphics,
+          bounds: logoBounds,
+          radius: 6,
+          brush: greenBrush,
+        );
 
-      // "CP" in white bold at bottom of logo
-      final PdfFont logoCpFont = PdfStandardFont(PdfFontFamily.helvetica, 8, style: PdfFontStyle.bold);
-      graphics.drawString(
-        'CP',
-        logoCpFont,
-        brush: whiteBrush,
-        bounds: Rect.fromLTWH(logoBounds.left, logoBounds.top + 25, logoBounds.width, 10),
-        format: PdfStringFormat(alignment: PdfTextAlignment.center),
-      );
+        // Medical symbol inside logo: White caduceus curve + red crescent + "CP"
+        final PdfPen whitePen2 = PdfPen(PdfColor(255, 255, 255), width: 1.8);
+        final PdfPen redPen2 = PdfPen(brandRed, width: 1.8);
+        graphics.drawLine(whitePen2, Offset(logoBounds.left + 19, logoBounds.top + 7), Offset(logoBounds.left + 19, logoBounds.top + 23));
+        graphics.drawArc(Rect.fromLTWH(logoBounds.left + 13, logoBounds.top + 8, 12, 8), 0, 180, pen: redPen2);
+        graphics.drawArc(Rect.fromLTWH(logoBounds.left + 13, logoBounds.top + 14, 12, 8), 180, 180, pen: whitePen2);
 
-      // Title next to logo
-      graphics.drawString('CRESCENT', companyTitleFont, brush: darkGreenBrush, bounds: const Rect.fromLTWH(46, headerY - 1, 150, 16));
-      graphics.drawString('PHARMA', companyTitleFont, brush: darkGreenBrush, bounds: const Rect.fromLTWH(46, headerY + 14, 150, 16));
-      graphics.drawString('DAILY ORDER INVOICE', subTitleFont, brush: textDarkBrush, bounds: const Rect.fromLTWH(46, headerY + 30, 150, 12));
+        // "CP" in white bold at bottom of logo
+        final PdfFont logoCpFont = PdfStandardFont(PdfFontFamily.helvetica, 8, style: PdfFontStyle.bold);
+        graphics.drawString(
+          'CP',
+          logoCpFont,
+          brush: whiteBrush,
+          bounds: Rect.fromLTWH(logoBounds.left, logoBounds.top + 25, logoBounds.width, 10),
+          format: PdfStringFormat(alignment: PdfTextAlignment.center),
+        );
+
+        // Title next to logo
+        graphics.drawString('CRESCENT', companyTitleFont, brush: darkGreenBrush, bounds: const Rect.fromLTWH(46, headerY - 1, 150, 16));
+        graphics.drawString('PHARMA', companyTitleFont, brush: darkGreenBrush, bounds: const Rect.fromLTWH(46, headerY + 14, 150, 16));
+        graphics.drawString('DAILY ORDER INVOICE', subTitleFont, brush: textDarkBrush, bounds: const Rect.fromLTWH(46, headerY + 30, 150, 12));
+      }
 
       // --- Column B: QR Code & Verify Box (Center) ---
       final double qrBoxWidth = 66.0;

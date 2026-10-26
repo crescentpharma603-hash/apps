@@ -2,14 +2,15 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_easyloading/flutter_easyloading.dart';
-import 'package:get/get_navigation/src/root/parse_route.dart';
+import 'package:intl/intl.dart';
 import '../../../../networks/api_acess.dart';
 import '../../../../common_wigdets/app_toast.dart';
-import '../../../../provider/app_models.dart';
+import '../../../../helpers/toast.dart';
 import 'model/pos_models.dart';
 // ✅ ADD THIS EXPLICIT IMPORT with alias to avoid conflict
 import '../../booking/presentation/model/order_model.dart' as api_models;
 import '../data/pos_invoice_pdf_service.dart';
+
 extension IterableExtension<T> on Iterable<T> {
   T? firstWhereOrNull(bool Function(T) test) {
     for (var element in this) {
@@ -85,14 +86,12 @@ class PosDraft {
 }
 
 class PosScreen extends StatefulWidget {
-
   final Map<String, dynamic>? resumeDraft;
 
   const PosScreen({super.key, this.resumeDraft});
 
   @override
   State<PosScreen> createState() => _PosScreenState();
-
 }
 
 class _PosScreenState extends State<PosScreen> {
@@ -136,6 +135,7 @@ class _PosScreenState extends State<PosScreen> {
     _discountValueController.dispose();
     super.dispose();
   }
+
   @override
   void initState() {
     super.initState();
@@ -154,7 +154,6 @@ class _PosScreenState extends State<PosScreen> {
     }
   }
 
-
   void _loadDraftData(Map<String, dynamic> draftData) async {
     print('🟢 _loadDraftData called');
 
@@ -168,7 +167,8 @@ class _PosScreenState extends State<PosScreen> {
           await getWarehousesRx.fetchWarehouses();
           await Future.delayed(const Duration(milliseconds: 500));
         }
-        final updatedWarehouses = getWarehousesRx.getWarehousesData.valueOrNull ?? [];
+        final updatedWarehouses =
+            getWarehousesRx.getWarehousesData.valueOrNull ?? [];
         if (updatedWarehouses.isNotEmpty) {
           _selectedWarehouse = updatedWarehouses.first;
         }
@@ -206,7 +206,10 @@ class _PosScreenState extends State<PosScreen> {
       final discountType = draftData['discountType'] ?? 'percentage';
       final discountValue = discountType == 'flat'
           ? double.tryParse(draftData['discountFlat']?.toString() ?? '0') ?? 0.0
-          : double.tryParse(draftData['discountPercentage']?.toString() ?? '0') ?? 0.0;
+          : double.tryParse(
+                  draftData['discountPercentage']?.toString() ?? '0',
+                ) ??
+                0.0;
 
       setState(() {
         _discountType = discountType;
@@ -235,7 +238,8 @@ class _PosScreenState extends State<PosScreen> {
             productId = item.product?.id ?? item.productId;
             batchNumber = item.batchNumber ?? '';
             quantity = item.quantity ?? 1;
-            itemDiscount = double.tryParse(item.discountPercentage ?? '0') ?? 0.0;
+            itemDiscount =
+                double.tryParse(item.discountPercentage ?? '0') ?? 0.0;
           } else if (item is Map) {
             // It's a raw map
             if (item['product'] != null && item['product'] is Map) {
@@ -249,14 +253,18 @@ class _PosScreenState extends State<PosScreen> {
             quantity = item['quantity'] is int
                 ? item['quantity']
                 : int.tryParse(item['quantity'].toString()) ?? 1;
-            itemDiscount = double.tryParse(item['discountPercentage']?.toString() ?? '0') ?? 0.0;
+            itemDiscount =
+                double.tryParse(
+                  item['discountPercentage']?.toString() ?? '0',
+                ) ??
+                0.0;
           }
 
           if (productId == null) continue;
 
           // Find product in loaded list
           final product = allProducts.firstWhere(
-                (p) => p.id == productId,
+            (p) => p.id == productId,
             orElse: () => ProductModel(),
           );
           if (product.id != null) {
@@ -268,14 +276,16 @@ class _PosScreenState extends State<PosScreen> {
               priceType = item['priceType']?.toString() ?? 'TP';
             }
 
-            _cartItems.add(_PosCartItem(
-              product: product,
-              warehouse: _selectedWarehouse!,
-              batchNumber: batchNumber,
-              priceType: priceType, // ✅ ADD THIS
-              quantity: quantity,
-              discountPercentage: itemDiscount,
-            ));
+            _cartItems.add(
+              _PosCartItem(
+                product: product,
+                warehouse: _selectedWarehouse!,
+                batchNumber: batchNumber,
+                priceType: priceType, // ✅ ADD THIS
+                quantity: quantity,
+                discountPercentage: itemDiscount,
+              ),
+            );
           }
         }
       }
@@ -286,7 +296,9 @@ class _PosScreenState extends State<PosScreen> {
       if (_cartItems.isNotEmpty) {
         AppToast.success('Draft loaded: ${_cartItems.length} items');
       } else {
-        AppToast.info('Draft loaded (customer: ${_selectedCustomer?.name ?? "none"})');
+        AppToast.info(
+          'Draft loaded (customer: ${_selectedCustomer?.name ?? "none"})',
+        );
       }
     } catch (e) {
       print('🔴 Error in _loadDraftData: $e');
@@ -294,7 +306,6 @@ class _PosScreenState extends State<PosScreen> {
       AppToast.error('Failed to load draft: $e');
     }
   }
-
 
   void _editItemDiscount(int index) {
     final item = _cartItems[index];
@@ -308,173 +319,169 @@ class _PosScreenState extends State<PosScreen> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (ctx) =>
-          Padding(
-            padding: EdgeInsets.only(
-              left: 20,
-              right: 20,
-              top: 20,
-              bottom: MediaQuery
-                  .of(ctx)
-                  .viewInsets
-                  .bottom + 20,
+      builder: (ctx) => Padding(
+        padding: EdgeInsets.only(
+          left: 20,
+          right: 20,
+          top: 20,
+          bottom: MediaQuery.of(ctx).viewInsets.bottom + 20,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Handle bar
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: Colors.grey.shade300,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
             ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // Handle bar
-                Center(
-                  child: Container(
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: Colors.grey.shade300,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
+            const SizedBox(height: 16),
 
-                // Title
-                Text(
-                  'Edit Discount',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: Theme
-                        .of(context)
-                        .primaryColor,
-                  ),
-                ),
-                const SizedBox(height: 8),
+            // Title
+            Text(
+              'Edit Discount',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+                color: Theme.of(context).primaryColor,
+              ),
+            ),
+            const SizedBox(height: 8),
 
-                // Product info
-                Container(
+            // Product info
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.grey.shade50,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    item.product.name ?? 'Product',
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Qty: ৳{item.quantity} × \৳${item.unitPrice.toStringAsFixed(2)}',
+                    style: TextStyle(color: Colors.grey.shade600, fontSize: 12),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+
+            // Discount input
+            TextField(
+              controller: controller,
+              decoration: InputDecoration(
+                labelText: 'Discount Percentage (%)',
+                hintText: 'e.g. 10',
+                border: const OutlineInputBorder(),
+                prefixIcon: const Icon(Icons.percent),
+                helperText: 'Enter value between 0 and 100',
+              ),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              autofocus: true,
+            ),
+            const SizedBox(height: 16),
+
+            // Preview
+            Builder(
+              builder: (context) {
+                final discountValue = double.tryParse(controller.text) ?? 0.0;
+                final discountAmount = item.grossAmount * (discountValue / 100);
+                final finalAmount = item.grossAmount - discountAmount;
+
+                return Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: Colors.grey.shade50,
+                    color: Colors.blue.shade50,
                     borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: Colors.blue.shade200),
                   ),
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        item.product.name ?? 'Product',
-                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      _previewRow(
+                        'Original:',
+                        '৳${item.grossAmount.toStringAsFixed(2)}',
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Qty: ৳{item.quantity} × \৳${item.unitPrice
-                            .toStringAsFixed(2)}',
-                        style: TextStyle(
-                            color: Colors.grey.shade600, fontSize: 12),
+                      _previewRow(
+                        'Discount:',
+                        '-৳${discountAmount.toStringAsFixed(2)}',
+                        color: Colors.red,
+                      ),
+                      const Divider(),
+                      _previewRow(
+                        'Final:',
+                        '৳${finalAmount.toStringAsFixed(2)}',
+                        bold: true,
+                        color: Colors.green,
                       ),
                     ],
                   ),
-                ),
-                const SizedBox(height: 16),
+                );
+              },
+            ),
+            const SizedBox(height: 16),
 
-                // Discount input
-                TextField(
-                  controller: controller,
-                  decoration: InputDecoration(
-                    labelText: 'Discount Percentage (%)',
-                    hintText: 'e.g. 10',
-                    border: const OutlineInputBorder(),
-                    prefixIcon: const Icon(Icons.percent),
-                    helperText: 'Enter value between 0 and 100',
+            // Action buttons
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () => Navigator.pop(ctx),
+                    child: const Text('Cancel'),
                   ),
-                  keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true),
-                  autofocus: true,
                 ),
-                const SizedBox(height: 16),
-
-                // Preview
-                Builder(
-                  builder: (context) {
-                    final discountValue = double.tryParse(controller.text) ??
-                        0.0;
-                    final discountAmount = item.grossAmount *
-                        (discountValue / 100);
-                    final finalAmount = item.grossAmount - discountAmount;
-
-                    return Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: Colors.blue.shade50,
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: Colors.blue.shade200),
-                      ),
-                      child: Column(
-                        children: [
-                          _previewRow('Original:',
-                              '৳${item.grossAmount.toStringAsFixed(2)}'),
-                          _previewRow(
-                            'Discount:',
-                            '-৳${discountAmount.toStringAsFixed(2)}',
-                            color: Colors.red,
-                          ),
-                          const Divider(),
-                          _previewRow(
-                            'Final:',
-                            '৳${finalAmount.toStringAsFixed(2)}',
-                            bold: true,
-                            color: Colors.green,
-                          ),
-                        ],
-                      ),
-                    );
-                  },
-                ),
-                const SizedBox(height: 16),
-
-                // Action buttons
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: () => Navigator.pop(ctx),
-                        child: const Text('Cancel'),
-                      ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: ElevatedButton(
+                    onPressed: () {
+                      final newDiscount =
+                          double.tryParse(controller.text) ?? 0.0;
+                      if (newDiscount < 0 || newDiscount > 100) {
+                        AppToast.error('Discount must be between 0 and 100');
+                        return;
+                      }
+                      setState(() {
+                        item.discountPercentage = newDiscount;
+                      });
+                      Navigator.pop(ctx);
+                      AppToast.success('Discount updated');
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Theme.of(context).primaryColor,
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: ElevatedButton(
-                        onPressed: () {
-                          final newDiscount = double.tryParse(
-                              controller.text) ?? 0.0;
-                          if (newDiscount < 0 || newDiscount > 100) {
-                            AppToast.error(
-                                'Discount must be between 0 and 100');
-                            return;
-                          }
-                          setState(() {
-                            item.discountPercentage = newDiscount;
-                          });
-                          Navigator.pop(ctx);
-                          AppToast.success('Discount updated');
-                        },
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: Theme
-                              .of(context)
-                              .primaryColor,
-                        ),
-                        child: const Text(
-                            'Apply', style: TextStyle(color: Colors.white)),
-                      ),
+                    child: const Text(
+                      'Apply',
+                      style: TextStyle(color: Colors.white),
                     ),
-                  ],
+                  ),
                 ),
               ],
             ),
-          ),
+          ],
+        ),
+      ),
     );
   }
 
-  Widget _previewRow(String label, String value,
-      {Color? color, bool bold = false}) {
+  Widget _previewRow(
+    String label,
+    String value, {
+    Color? color,
+    bool bold = false,
+  }) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
       child: Row(
@@ -532,6 +539,26 @@ class _PosScreenState extends State<PosScreen> {
     });
   }
 
+  Future<void> _showAddCustomerDialog() async {
+    final CustomerModel? newCustomer = await showDialog<CustomerModel>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const _AddCustomerDialog(),
+    );
+
+    if (newCustomer != null && mounted) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _selectCustomer(newCustomer);
+          ToastUtil.showShortToast(
+            'User "${newCustomer.name}" added successfully!',
+          );
+          getCustomersRx.fetchCustomers();
+        }
+      });
+    }
+  }
+
   void _selectProduct(ProductModel product) async {
     setState(() {
       _selectedProduct = product;
@@ -547,7 +574,7 @@ class _PosScreenState extends State<PosScreen> {
     await getStockLevelsRx.fetchStockLevels(productId: product.id);
 
     _stockSubscription = getStockLevelsRx.getStockLevels.listen(
-          (stockLevels) {
+      (stockLevels) {
         if (mounted) {
           setState(() {
             _availableStock = stockLevels;
@@ -601,14 +628,16 @@ class _PosScreenState extends State<PosScreen> {
     }
 
     setState(() {
-      _cartItems.add(_PosCartItem(
-        product: _selectedProduct!,
-        warehouse: _selectedStock!.warehouse!,
-        batchNumber: _selectedStock!.batchNumber ?? '',
-        priceType: _priceType,
-        quantity: quantity,
-        discountPercentage: 0.0,
-      ));
+      _cartItems.add(
+        _PosCartItem(
+          product: _selectedProduct!,
+          warehouse: _selectedStock!.warehouse!,
+          batchNumber: _selectedStock!.batchNumber ?? '',
+          priceType: _priceType,
+          quantity: quantity,
+          discountPercentage: 0.0,
+        ),
+      );
       _selectedProduct = null;
       _selectedStock = null;
       _availableStock = [];
@@ -618,8 +647,11 @@ class _PosScreenState extends State<PosScreen> {
       _showProductResults = false;
     });
 
-    AppToast.success('Added to cart (${_priceType}: ৳${_cartItems.last.unitPrice.toStringAsFixed(2)})');
+    AppToast.success(
+      'Added to cart (${_priceType}: ৳${_cartItems.last.unitPrice.toStringAsFixed(2)})',
+    );
   }
+
   void _removeFromCart(int index) {
     setState(() => _cartItems.removeAt(index));
   }
@@ -673,7 +705,7 @@ class _PosScreenState extends State<PosScreen> {
 
     try {
       final data = {
-        "as_draft": true,  // ✅ KEY CHANGE: Use proper flag
+        "as_draft": true, // ✅ KEY CHANGE: Use proper flag
         "customer_id": _selectedCustomer!.id,
         "payment_method": _paymentMethod,
         "discount_percentage": _orderDiscountPercentage,
@@ -714,7 +746,7 @@ class _PosScreenState extends State<PosScreen> {
     EasyLoading.show(status: 'Creating Invoice...');
 
     final data = {
-      "as_draft": false,  // ✅ KEY: Submit as final invoice (not draft)
+      "as_draft": false, // ✅ KEY: Submit as final invoice (not draft)
       "customer_id": _selectedCustomer!.id,
       "payment_method": _paymentMethod,
       "discount_percentage": _orderDiscountPercentage,
@@ -734,7 +766,9 @@ class _PosScreenState extends State<PosScreen> {
         return;
       }
 
-      AppToast.success('✅ Invoice ${order.orderNumber} submitted for approval!');
+      AppToast.success(
+        '✅ Invoice ${order.orderNumber} submitted for approval!',
+      );
 
       await Future.delayed(const Duration(milliseconds: 300));
 
@@ -775,10 +809,7 @@ class _PosScreenState extends State<PosScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                errorMsg,
-                style: const TextStyle(fontSize: 13),
-              ),
+              Text(errorMsg, style: const TextStyle(fontSize: 13)),
               const SizedBox(height: 16),
               Container(
                 padding: const EdgeInsets.all(12),
@@ -795,13 +826,22 @@ class _PosScreenState extends State<PosScreen> {
                       style: TextStyle(fontWeight: FontWeight.bold),
                     ),
                     const SizedBox(height: 8),
-                    _bulletPoint('Use batch number: BATCH-PARA-001 (for Paracetamol)'),
-                    _bulletPoint('Use batch number: BATCH-AMOX-001 (for Amoxicillin)'),
-                    _bulletPoint('Use batch number: BATCH-NAPA-001 (for Napa Extra)'),
+                    _bulletPoint(
+                      'Use batch number: BATCH-PARA-001 (for Paracetamol)',
+                    ),
+                    _bulletPoint(
+                      'Use batch number: BATCH-AMOX-001 (for Amoxicillin)',
+                    ),
+                    _bulletPoint(
+                      'Use batch number: BATCH-NAPA-001 (for Napa Extra)',
+                    ),
                     const SizedBox(height: 8),
                     const Text(
                       'Or ask admin to create new batches in Django admin.',
-                      style: TextStyle(fontSize: 12, fontStyle: FontStyle.italic),
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontStyle: FontStyle.italic,
+                      ),
                     ),
                   ],
                 ),
@@ -818,7 +858,6 @@ class _PosScreenState extends State<PosScreen> {
       ),
     );
   }
-
 
   void _showInvoiceReceipt(api_models.OrderModel order) {
     showDialog(
@@ -880,7 +919,10 @@ class _PosScreenState extends State<PosScreen> {
 
                       // Invoice number chip
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 6,
+                        ),
                         decoration: BoxDecoration(
                           color: Colors.grey.shade100,
                           borderRadius: BorderRadius.circular(20),
@@ -905,13 +947,22 @@ class _PosScreenState extends State<PosScreen> {
                         ),
                         child: Column(
                           children: [
-                            _receiptInfoRow('Customer', order.customer?.name ?? 'N/A'),
+                            _receiptInfoRow(
+                              'Customer',
+                              order.customer?.name ?? 'N/A',
+                            ),
                             const SizedBox(height: 4),
                             _receiptInfoRow('Date', order.orderDate ?? 'Today'),
                             const SizedBox(height: 4),
-                            _receiptInfoRow('Payment', order.paymentMethod ?? 'N/A'),
+                            _receiptInfoRow(
+                              'Payment',
+                              order.paymentMethod ?? 'N/A',
+                            ),
                             const SizedBox(height: 4),
-                            _receiptInfoRow('Items', '${order.itemsCount ?? 0} products'),
+                            _receiptInfoRow(
+                              'Items',
+                              '${order.itemsCount ?? 0} products',
+                            ),
                           ],
                         ),
                       ),
@@ -1000,7 +1051,10 @@ class _PosScreenState extends State<PosScreen> {
                         icon: const Icon(Icons.picture_as_pdf, size: 20),
                         label: const Text(
                           'Download Invoice (PDF)',
-                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 15,
+                          ),
                         ),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: Colors.green.shade700,
@@ -1057,6 +1111,7 @@ class _PosScreenState extends State<PosScreen> {
       ),
     );
   }
+
   Widget _receiptInfoRow(String label, String value) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
@@ -1126,15 +1181,20 @@ class _PosScreenState extends State<PosScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final primaryColor = Theme
-        .of(context)
-        .primaryColor;
+    final primaryColor = Theme.of(context).primaryColor;
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('POS & Billing'),
         backgroundColor: primaryColor,
         foregroundColor: Colors.white,
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.person_add_alt_1),
+            tooltip: 'Add User',
+            onPressed: _showAddCustomerDialog,
+          ),
+        ],
       ),
       body: RefreshIndicator(
         onRefresh: () async {
@@ -1155,7 +1215,7 @@ class _PosScreenState extends State<PosScreen> {
               const SizedBox(height: 16),
 
               // --- Warehouse Selection ---
-             // _buildWarehouseDropdown(),
+              // _buildWarehouseDropdown(),
               const SizedBox(height: 16),
 
               // --- Product Search ---
@@ -1269,15 +1329,17 @@ class _PosScreenState extends State<PosScreen> {
                     : 'Discount Amount (৳)',
                 border: const OutlineInputBorder(),
                 prefixIcon: Icon(
-                  _discountType == 'percentage' ? Icons.percent : Icons
-                      .attach_money,
+                  _discountType == 'percentage'
+                      ? Icons.percent
+                      : Icons.attach_money,
                 ),
                 helperText: _discountType == 'percentage'
                     ? 'Applied to subtotal after item discounts'
                     : 'Flat amount deducted from subtotal',
               ),
               keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true),
+                decimal: true,
+              ),
               onChanged: (val) {
                 final parsed = double.tryParse(val) ?? 0.0;
                 setState(() => _discountValue = parsed);
@@ -1307,9 +1369,7 @@ class _PosScreenState extends State<PosScreen> {
               // Order discount
               if (_orderDiscountAmount > 0)
                 _breakdownRow(
-                  'Order Discount${_discountType == 'percentage'
-                      ? ' (${_discountValue.toStringAsFixed(1)}%)'
-                      : ''}',
+                  'Order Discount${_discountType == 'percentage' ? ' (${_discountValue.toStringAsFixed(1)}%)' : ''}',
                   '-৳${_orderDiscountAmount.toStringAsFixed(2)}',
                   color: Colors.red,
                 ),
@@ -1330,10 +1390,7 @@ class _PosScreenState extends State<PosScreen> {
                 children: [
                   const Text(
                     'Grand Total',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                    ),
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                   ),
                   Text(
                     '৳${_grandTotal.toStringAsFixed(2)}',
@@ -1360,10 +1417,7 @@ class _PosScreenState extends State<PosScreen> {
         children: [
           Text(
             label,
-            style: TextStyle(
-              fontSize: 14,
-              color: Colors.grey.shade700,
-            ),
+            style: TextStyle(fontSize: 14, color: Colors.grey.shade700),
           ),
           Text(
             value,
@@ -1381,12 +1435,49 @@ class _PosScreenState extends State<PosScreen> {
   // ───────────────────── UI Sections ─────────────────────
 
   Widget _buildCustomerSection() {
+    final primaryColor = Theme.of(context).primaryColor;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text(
-          'Customer',
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            const Text(
+              'Customer',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            ),
+            InkWell(
+              onTap: _showAddCustomerDialog,
+              borderRadius: BorderRadius.circular(8),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
+                decoration: BoxDecoration(
+                  color: primaryColor.withOpacity(0.08),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: primaryColor.withOpacity(0.3)),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.person_add_alt_1, size: 16, color: primaryColor),
+                    const SizedBox(width: 5),
+                    Text(
+                      'Add User',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold,
+                        color: primaryColor,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
         ),
         const SizedBox(height: 8),
         TextField(
@@ -1413,9 +1504,31 @@ class _PosScreenState extends State<PosScreen> {
             builder: (context, snapshot) {
               final customers = snapshot.data ?? [];
               if (customers.isEmpty) {
-                return const Padding(
-                  padding: EdgeInsets.all(8),
-                  child: Text('No customers found.'),
+                return Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text('No customers found.'),
+                      ElevatedButton.icon(
+                        onPressed: _showAddCustomerDialog,
+                        icon: const Icon(Icons.person_add_alt_1, size: 15),
+                        label: const Text('Add User'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: primaryColor,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 6,
+                          ),
+                          textStyle: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 );
               }
               return Container(
@@ -1476,14 +1589,14 @@ class _PosScreenState extends State<PosScreen> {
         labelText: 'Payment Method',
         border: OutlineInputBorder(),
       ),
-      items: ['CASH', 'CREDIT', 'BKASH']
-          .map((m) => DropdownMenuItem(value: m, child: Text(m)))
-          .toList(),
+      items: [
+        'CASH',
+        'CREDIT',
+        'BKASH',
+      ].map((m) => DropdownMenuItem(value: m, child: Text(m))).toList(),
       onChanged: (val) => setState(() => _paymentMethod = val!),
     );
   }
-
-
 
   Widget _buildProductSearch() {
     return Column(
@@ -1564,14 +1677,11 @@ class _PosScreenState extends State<PosScreen> {
           children: [
             Text(
               p.name ?? 'Product',
-              style: const TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-              ),
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
             ),
             Text(
               '${p.genericName ?? ''}'
-                  '${p.unit != null ? ' • ${p.unit}' : ''}',
+              '${p.unit != null ? ' • ${p.unit}' : ''}',
               style: TextStyle(color: Colors.grey.shade600),
             ),
             const SizedBox(height: 12),
@@ -1608,6 +1718,7 @@ class _PosScreenState extends State<PosScreen> {
       ),
     );
   }
+
   Widget _buildStockSelector() {
     if (_selectedProduct == null) return const SizedBox.shrink();
 
@@ -1622,14 +1733,11 @@ class _PosScreenState extends State<PosScreen> {
             // Product info
             Text(
               _selectedProduct!.name ?? 'Product',
-              style: const TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-              ),
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
             ),
             Text(
               '${_selectedProduct!.genericName ?? ''}'
-                  '${_selectedProduct!.unit != null ? ' • ${_selectedProduct!.unit}' : ''}',
+              '${_selectedProduct!.unit != null ? ' • ${_selectedProduct!.unit}' : ''}',
               style: TextStyle(color: Colors.grey.shade600),
             ),
             const SizedBox(height: 16),
@@ -1765,151 +1873,162 @@ class _PosScreenState extends State<PosScreen> {
                 ),
               )
             else ...[
-                const Text(
-                  'Current Batch & Warehouse',
-                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
-                ),
-                const SizedBox(height: 8),
+              const Text(
+                'Current Batch & Warehouse',
+                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+              ),
+              const SizedBox(height: 8),
 
-                // ✅ FIXED: Overflow-safe dropdown
-                DropdownButtonFormField<StockLevelModel>(
-                  value: _selectedStock,
-                  isExpanded: true,  // ✅ Take full width
-                  decoration: const InputDecoration(
-                    labelText: 'Batch & Warehouse',
-                    border: OutlineInputBorder(),
-                    contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              // ✅ FIXED: Overflow-safe dropdown
+              DropdownButtonFormField<StockLevelModel>(
+                value: _selectedStock,
+                isExpanded: true, // ✅ Take full width
+                decoration: const InputDecoration(
+                  labelText: 'Batch & Warehouse',
+                  border: OutlineInputBorder(),
+                  contentPadding: EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
                   ),
-                  items: _availableStock.map((stock) {
+                ),
+                items: _availableStock.map((stock) {
+                  final batchText = stock.batchNumber ?? 'N/A';
+                  final warehouseName = stock.warehouse?.name ?? 'Unknown';
+                  final available = stock.availableQuantity ?? 0;
+
+                  return DropdownMenuItem<StockLevelModel>(
+                    value: stock,
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.inventory_2,
+                          size: 16,
+                          color: available > 0 ? Colors.green : Colors.red,
+                        ),
+                        const SizedBox(width: 8),
+                        // ✅ Use Flexible to prevent overflow
+                        Flexible(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                batchText,
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              Text(
+                                '$warehouseName • $available units',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: Colors.grey.shade600,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }).toList(),
+                // ✅ Selected item display (also needs overflow handling)
+                selectedItemBuilder: (context) {
+                  return _availableStock.map((stock) {
                     final batchText = stock.batchNumber ?? 'N/A';
-                    final warehouseName = stock.warehouse?.name ?? 'Unknown';
                     final available = stock.availableQuantity ?? 0;
 
-                    return DropdownMenuItem<StockLevelModel>(
-                      value: stock,
-                      child: Row(
+                    return Row(
+                      children: [
+                        Icon(
+                          Icons.inventory_2,
+                          size: 16,
+                          color: available > 0 ? Colors.green : Colors.red,
+                        ),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            '$batchText (${available} units)',
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
+                    );
+                  }).toList();
+                },
+                onChanged: (val) {
+                  setState(() {
+                    _selectedStock = val;
+                    _selectedWarehouse = val?.warehouse;
+                  });
+                },
+              ),
+
+              if (_selectedStock != null) ...[
+                const SizedBox(height: 8),
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: Colors.green.shade50,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
                         children: [
                           Icon(
-                            Icons.inventory_2,
+                            Icons.inventory,
+                            color: Colors.green.shade700,
                             size: 16,
-                            color: available > 0 ? Colors.green : Colors.red,
                           ),
                           const SizedBox(width: 8),
-                          // ✅ Use Flexible to prevent overflow
-                          Flexible(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  batchText,
-                                  style: const TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                                Text(
-                                  '$warehouseName • $available units',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    color: Colors.grey.shade600,
-                                  ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ],
+                          Text(
+                            'Available: ${_selectedStock!.availableQuantity ?? 0} units',
+                            style: TextStyle(
+                              color: Colors.green.shade700,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
                         ],
                       ),
-                    );
-                  }).toList(),
-                  // ✅ Selected item display (also needs overflow handling)
-                  selectedItemBuilder: (context) {
-                    return _availableStock.map((stock) {
-                      final batchText = stock.batchNumber ?? 'N/A';
-                      final available = stock.availableQuantity ?? 0;
-
-                      return Row(
-                        children: [
-                          Icon(
-                            Icons.inventory_2,
-                            size: 16,
-                            color: available > 0 ? Colors.green : Colors.red,
-                          ),
-                          const SizedBox(width: 8),
-                          Flexible(
-                            child: Text(
-                              '$batchText (${available} units)',
-                              style: const TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ],
-                      );
-                    }).toList();
-                  },
-                  onChanged: (val) {
-                    setState(() {
-                      _selectedStock = val;
-                      _selectedWarehouse = val?.warehouse;
-                    });
-                  },
-                ),
-
-                if (_selectedStock != null) ...[
-                  const SizedBox(height: 8),
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: Colors.green.shade50,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
+                      if (_selectedStock!.expiryDate != null) ...[
+                        const SizedBox(height: 4),
                         Row(
                           children: [
-                            Icon(Icons.inventory, color: Colors.green.shade700, size: 16),
+                            Icon(
+                              Icons.calendar_today,
+                              color: Colors.grey.shade600,
+                              size: 14,
+                            ),
                             const SizedBox(width: 8),
                             Text(
-                              'Available: ${_selectedStock!.availableQuantity ?? 0} units',
+                              'Expires: ${_selectedStock!.expiryDate}',
                               style: TextStyle(
-                                color: Colors.green.shade700,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
+                                color: Colors.grey.shade700,
+                                fontSize: 11,
                               ),
                             ),
                           ],
                         ),
-                        if (_selectedStock!.expiryDate != null) ...[
-                          const SizedBox(height: 4),
-                          Row(
-                            children: [
-                              Icon(Icons.calendar_today, color: Colors.grey.shade600, size: 14),
-                              const SizedBox(width: 8),
-                              Text(
-                                'Expires: ${_selectedStock!.expiryDate}',
-                                style: TextStyle(
-                                  color: Colors.grey.shade700,
-                                  fontSize: 11,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
                       ],
-                    ),
+                    ],
                   ),
-                ],
+                ),
               ],
+            ],
             const SizedBox(height: 16),
 
             // Quantity
@@ -1936,6 +2055,7 @@ class _PosScreenState extends State<PosScreen> {
       ),
     );
   }
+
   Widget _buildCartList() {
     if (_cartItems.isEmpty) {
       return Container(
@@ -1991,21 +2111,25 @@ class _PosScreenState extends State<PosScreen> {
                   subtitle: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                  Text(
-                  'Qty: ${item.quantity} × ৳${item.unitPrice.toStringAsFixed(2)} (${item.priceType}) | Batch: ${item.batchNumber}',
-                  style: TextStyle(color: Colors.grey.shade600, fontSize: 12),
-                ),
+                      Text(
+                        'Qty: ${item.quantity} × ৳${item.unitPrice.toStringAsFixed(2)} (${item.priceType}) | Batch: ${item.batchNumber}',
+                        style: TextStyle(
+                          color: Colors.grey.shade600,
+                          fontSize: 12,
+                        ),
+                      ),
                       if (hasDiscount) ...[
                         const SizedBox(height: 2),
                         Row(
                           children: [
-                            Icon(Icons.local_offer, size: 12,
-                                color: Colors.red.shade700),
+                            Icon(
+                              Icons.local_offer,
+                              size: 12,
+                              color: Colors.red.shade700,
+                            ),
                             const SizedBox(width: 4),
                             Text(
-                              '${item.discountPercentage.toStringAsFixed(
-                                  1)}% off (-৳${item.itemDiscountAmount
-                                  .toStringAsFixed(2)})',
+                              '${item.discountPercentage.toStringAsFixed(1)}% off (-৳${item.itemDiscountAmount.toStringAsFixed(2)})',
                               style: TextStyle(
                                 color: Colors.red.shade700,
                                 fontSize: 11,
@@ -2017,10 +2141,11 @@ class _PosScreenState extends State<PosScreen> {
                       ],
                       if (item.vatPercentage > 0)
                         Text(
-                          'VAT ${item.vatPercentage}%: +৳${item.vatAmount
-                              .toStringAsFixed(2)}',
-                          style: TextStyle(color: Colors.grey.shade500,
-                              fontSize: 11),
+                          'VAT ${item.vatPercentage}%: +৳${item.vatAmount.toStringAsFixed(2)}',
+                          style: TextStyle(
+                            color: Colors.grey.shade500,
+                            fontSize: 11,
+                          ),
                         ),
                     ],
                   ),
@@ -2062,14 +2187,22 @@ class _PosScreenState extends State<PosScreen> {
                               onTap: () => _editItemDiscount(index),
                               child: const Padding(
                                 padding: EdgeInsets.all(4),
-                                child: Icon(Icons.edit, size: 18, color: Colors.blue),
+                                child: Icon(
+                                  Icons.edit,
+                                  size: 18,
+                                  color: Colors.blue,
+                                ),
                               ),
                             ),
                             InkWell(
                               onTap: () => _removeFromCart(index),
                               child: const Padding(
                                 padding: EdgeInsets.all(4),
-                                child: Icon(Icons.delete, size: 18, color: Colors.red),
+                                child: Icon(
+                                  Icons.delete,
+                                  size: 18,
+                                  color: Colors.red,
+                                ),
                               ),
                             ),
                           ],
@@ -2110,7 +2243,10 @@ class _PosScreenState extends State<PosScreen> {
             // Total summary row
             if (_cartItems.isNotEmpty)
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 12,
+                ),
                 margin: const EdgeInsets.only(bottom: 12),
                 decoration: BoxDecoration(
                   color: Colors.grey.shade50,
@@ -2144,7 +2280,10 @@ class _PosScreenState extends State<PosScreen> {
                     ),
                     if (_orderDiscountAmount > 0 || _totalItemDiscount > 0)
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
                         decoration: BoxDecoration(
                           color: Colors.red.shade50,
                           borderRadius: BorderRadius.circular(8),
@@ -2153,7 +2292,11 @@ class _PosScreenState extends State<PosScreen> {
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(Icons.local_offer, size: 14, color: Colors.red.shade700),
+                            Icon(
+                              Icons.local_offer,
+                              size: 14,
+                              color: Colors.red.shade700,
+                            ),
                             const SizedBox(width: 4),
                             Text(
                               'You save ৳${(_orderDiscountAmount + _totalItemDiscount).toStringAsFixed(2)}',
@@ -2189,7 +2332,9 @@ class _PosScreenState extends State<PosScreen> {
                       foregroundColor: Colors.grey.shade700,
                       disabledForegroundColor: Colors.grey.shade400,
                       side: BorderSide(
-                        color: isEnabled ? Colors.grey.shade400 : Colors.grey.shade300,
+                        color: isEnabled
+                            ? Colors.grey.shade400
+                            : Colors.grey.shade300,
                         width: 1.5,
                       ),
                       padding: const EdgeInsets.symmetric(vertical: 16),
@@ -2222,7 +2367,9 @@ class _PosScreenState extends State<PosScreen> {
                       disabledBackgroundColor: Colors.grey.shade300,
                       disabledForegroundColor: Colors.grey.shade500,
                       elevation: canGenerateInvoice ? 2 : 0,
-                      shadowColor: Theme.of(context).primaryColor.withOpacity(0.3),
+                      shadowColor: Theme.of(
+                        context,
+                      ).primaryColor.withOpacity(0.3),
                       padding: const EdgeInsets.symmetric(vertical: 16),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
@@ -2252,3 +2399,503 @@ class _PosScreenState extends State<PosScreen> {
     );
   }
 }
+
+class _AddCustomerDialog extends StatefulWidget {
+  const _AddCustomerDialog();
+
+  @override
+  State<_AddCustomerDialog> createState() => _AddCustomerDialogState();
+}
+
+class _AddCustomerDialogState extends State<_AddCustomerDialog> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _nameController;
+  late final TextEditingController _proprietorController;
+  late final TextEditingController _phoneController;
+  late final TextEditingController _emailController;
+  late final TextEditingController _drugLicenseController;
+  late final TextEditingController _expiryDateController;
+  late final TextEditingController _tradeLicenseController;
+  late final TextEditingController _addressController;
+  late final TextEditingController _cityController;
+
+  String _selectedCustomerType = 'RETAIL';
+  static const _customerTypes = [
+    'RETAIL',
+    'WHOLESALE',
+    'HOSPITAL',
+    'INSTITUTIONAL',
+    'OTHER',
+  ];
+
+  bool _isSubmitting = false;
+  String? _errorMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameController = TextEditingController();
+    _proprietorController = TextEditingController();
+    _phoneController = TextEditingController();
+    _emailController = TextEditingController();
+    _drugLicenseController = TextEditingController();
+    _expiryDateController = TextEditingController();
+    _tradeLicenseController = TextEditingController();
+    _addressController = TextEditingController();
+    _cityController = TextEditingController();
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _proprietorController.dispose();
+    _phoneController.dispose();
+    _emailController.dispose();
+    _drugLicenseController.dispose();
+    _expiryDateController.dispose();
+    _tradeLicenseController.dispose();
+    _addressController.dispose();
+    _cityController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _handleSave() async {
+    if (!_formKey.currentState!.validate()) return;
+
+    setState(() {
+      _isSubmitting = true;
+      _errorMessage = null;
+    });
+
+    final payload = <String, dynamic>{
+      "name": _nameController.text.trim(),
+      "phone": _phoneController.text.trim(),
+      "customer_type": _selectedCustomerType,
+    };
+
+    if (_proprietorController.text.trim().isNotEmpty) {
+      payload["proprietor_name"] = _proprietorController.text.trim();
+    }
+    if (_emailController.text.trim().isNotEmpty) {
+      payload["email"] = _emailController.text.trim();
+    }
+    if (_drugLicenseController.text.trim().isNotEmpty) {
+      payload["drug_license_no"] = _drugLicenseController.text.trim();
+    }
+    if (_expiryDateController.text.trim().isNotEmpty) {
+      payload["drug_license_expiry_date"] = _expiryDateController.text.trim();
+    }
+    if (_tradeLicenseController.text.trim().isNotEmpty) {
+      payload["trade_license_no"] = _tradeLicenseController.text.trim();
+    }
+    if (_addressController.text.trim().isNotEmpty) {
+      payload["address"] = _addressController.text.trim();
+    }
+    if (_cityController.text.trim().isNotEmpty) {
+      payload["city"] = _cityController.text.trim();
+    }
+
+    try {
+      final created = await postCustomerRx.addCustomer(payload);
+      if (mounted) {
+        Navigator.of(context).pop(created);
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isSubmitting = false;
+          _errorMessage = e.toString().replaceFirst('Exception: ', '');
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final primaryColor = Theme.of(context).primaryColor;
+
+    return Dialog(
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+      ),
+      insetPadding: const EdgeInsets.symmetric(
+        horizontal: 16,
+        vertical: 24,
+      ),
+      child: Container(
+        constraints: const BoxConstraints(maxWidth: 520),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // --- Dialog Header ---
+            Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 20,
+                vertical: 16,
+              ),
+              decoration: BoxDecoration(
+                color: primaryColor,
+                borderRadius: const BorderRadius.only(
+                  topLeft: Radius.circular(16),
+                  topRight: Radius.circular(16),
+                ),
+              ),
+              child: Row(
+                children: [
+                  const CircleAvatar(
+                    backgroundColor: Colors.white24,
+                    radius: 18,
+                    child: Icon(
+                      Icons.person_add_alt_1,
+                      color: Colors.white,
+                      size: 20,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Add User / Customer',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.white,
+                          ),
+                        ),
+                        SizedBox(height: 2),
+                        Text(
+                          'Create new pharmacy or customer profile',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: Colors.white70,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close, color: Colors.white),
+                    onPressed:
+                        _isSubmitting ? null : () => Navigator.of(context).pop(),
+                  ),
+                ],
+              ),
+            ),
+
+            // --- Scrollable Form Body ---
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(20),
+                child: Form(
+                  key: _formKey,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (_errorMessage != null &&
+                          _errorMessage!.isNotEmpty) ...[
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 12,
+                          ),
+                          margin: const EdgeInsets.only(bottom: 16),
+                          decoration: BoxDecoration(
+                            color: Colors.red.shade50,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(
+                              color: Colors.red.shade300,
+                            ),
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Icon(
+                                Icons.error_outline,
+                                color: Colors.red.shade700,
+                                size: 20,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  _errorMessage!,
+                                  style: TextStyle(
+                                    color: Colors.red.shade800,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                    height: 1.3,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+
+                      // 1. Customer Name (Required)
+                      TextFormField(
+                        controller: _nameController,
+                        decoration: const InputDecoration(
+                          labelText: 'Pharmacy / Customer Name *',
+                          hintText: 'e.g. SKS-PHARMA',
+                          prefixIcon: Icon(Icons.storefront_outlined),
+                          border: OutlineInputBorder(),
+                        ),
+                        validator: (val) {
+                          if (val == null || val.trim().isEmpty) {
+                            return 'Please enter pharmacy or customer name';
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 14),
+
+                      // 2. Proprietor Name
+                      TextFormField(
+                        controller: _proprietorController,
+                        decoration: const InputDecoration(
+                          labelText: 'Proprietor Name',
+                          hintText: 'e.g. SDS',
+                          prefixIcon: Icon(Icons.person_outline),
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+
+                      // 3. Phone Number (Required)
+                      TextFormField(
+                        controller: _phoneController,
+                        keyboardType: TextInputType.phone,
+                        decoration: const InputDecoration(
+                          labelText: 'Phone Number *',
+                          hintText: 'e.g. 0174852369',
+                          prefixIcon: Icon(Icons.phone_outlined),
+                          border: OutlineInputBorder(),
+                        ),
+                        validator: (val) {
+                          if (val == null || val.trim().isEmpty) {
+                            return 'Please enter phone number';
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 14),
+
+                      // 4. Email
+                      TextFormField(
+                        controller: _emailController,
+                        keyboardType: TextInputType.emailAddress,
+                        decoration: const InputDecoration(
+                          labelText: 'Email Address',
+                          hintText: 'e.g. sks@gmail.com',
+                          prefixIcon: Icon(Icons.email_outlined),
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+
+                      // 5. Customer Type Dropdown
+                      DropdownButtonFormField<String>(
+                        value: _selectedCustomerType,
+                        decoration: const InputDecoration(
+                          labelText: 'Customer Type *',
+                          prefixIcon: Icon(Icons.category_outlined),
+                          border: OutlineInputBorder(),
+                        ),
+                        items: _customerTypes.map((type) {
+                          return DropdownMenuItem(
+                            value: type,
+                            child: Text(type),
+                          );
+                        }).toList(),
+                        onChanged: (val) {
+                          if (val != null) {
+                            setState(() {
+                              _selectedCustomerType = val;
+                            });
+                          }
+                        },
+                      ),
+                      const SizedBox(height: 14),
+
+                      // 6. Drug License No
+                      TextFormField(
+                        controller: _drugLicenseController,
+                        decoration: const InputDecoration(
+                          labelText: 'Drug License No',
+                          hintText: 'e.g. 123654789',
+                          prefixIcon: Icon(
+                            Icons.medical_services_outlined,
+                          ),
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+
+                      // 7. Drug License Expiry Date (Date Picker)
+                      TextFormField(
+                        controller: _expiryDateController,
+                        readOnly: true,
+                        decoration: InputDecoration(
+                          labelText: 'Drug License Expiry Date',
+                          hintText: 'YYYY-MM-DD',
+                          prefixIcon: const Icon(
+                            Icons.calendar_today_outlined,
+                          ),
+                          suffixIcon: _expiryDateController.text.isNotEmpty
+                              ? IconButton(
+                                  icon: const Icon(
+                                    Icons.clear,
+                                    size: 18,
+                                  ),
+                                  onPressed: () {
+                                    setState(() {
+                                      _expiryDateController.clear();
+                                    });
+                                  },
+                                )
+                              : const Icon(
+                                  Icons.edit_calendar_outlined,
+                                ),
+                          border: const OutlineInputBorder(),
+                        ),
+                        onTap: () async {
+                          DateTime initial = DateTime.now().add(
+                            const Duration(days: 365),
+                          );
+                          if (_expiryDateController.text.isNotEmpty) {
+                            final parsed = DateTime.tryParse(
+                              _expiryDateController.text,
+                            );
+                            if (parsed != null) initial = parsed;
+                          }
+                          final picked = await showDatePicker(
+                            context: context,
+                            initialDate: initial,
+                            firstDate: DateTime(2000),
+                            lastDate: DateTime(2045),
+                          );
+                          if (picked != null && mounted) {
+                            setState(() {
+                              _expiryDateController.text =
+                                  DateFormat('yyyy-MM-dd').format(picked);
+                            });
+                          }
+                        },
+                      ),
+                      const SizedBox(height: 14),
+
+                      // 8. Trade License No
+                      TextFormField(
+                        controller: _tradeLicenseController,
+                        decoration: const InputDecoration(
+                          labelText: 'Trade License No',
+                          hintText: 'e.g. 369852147',
+                          prefixIcon: Icon(Icons.badge_outlined),
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+
+                      // 9. Address
+                      TextFormField(
+                        controller: _addressController,
+                        maxLines: 2,
+                        decoration: const InputDecoration(
+                          labelText: 'Address',
+                          hintText: 'e.g. Banani, Dhaka',
+                          prefixIcon: Icon(Icons.location_on_outlined),
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+
+                      // 10. City
+                      TextFormField(
+                        controller: _cityController,
+                        decoration: const InputDecoration(
+                          labelText: 'City',
+                          hintText: 'e.g. Dhaka',
+                          prefixIcon: Icon(Icons.location_city_outlined),
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+
+            // --- Action Buttons ---
+            Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 20,
+                vertical: 14,
+              ),
+              decoration: BoxDecoration(
+                color: Colors.grey.shade50,
+                border: Border(
+                  top: BorderSide(color: Colors.grey.shade200),
+                ),
+                borderRadius: const BorderRadius.only(
+                  bottomLeft: Radius.circular(16),
+                  bottomRight: Radius.circular(16),
+                ),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  OutlinedButton(
+                    onPressed: _isSubmitting
+                        ? null
+                        : () => Navigator.of(context).pop(),
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 12,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                    ),
+                    child: const Text('Cancel'),
+                  ),
+                  const SizedBox(width: 12),
+                  ElevatedButton.icon(
+                    icon: _isSubmitting
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Icon(Icons.check, size: 18),
+                    label: Text(
+                      _isSubmitting ? 'Saving...' : 'Save User',
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: primaryColor,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 20,
+                        vertical: 12,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                    ),
+                    onPressed: _isSubmitting ? null : _handleSave,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+

@@ -4,7 +4,10 @@ class CustomerModel {
   String? name;
   String? proprietorName;
   String? drugLicenseNo;
+  String? drugLicenseExpiryDate;
+  String? tradeLicenseNo;
   String? phone;
+  String? email;
   String? address;
   String? customerType;
   String? city;
@@ -18,7 +21,10 @@ class CustomerModel {
     this.name,
     this.proprietorName,
     this.drugLicenseNo,
+    this.drugLicenseExpiryDate,
+    this.tradeLicenseNo,
     this.phone,
+    this.email,
     this.address,
     this.customerType,
     this.city,
@@ -29,17 +35,20 @@ class CustomerModel {
 
   CustomerModel.fromJson(Map<String, dynamic> json) {
     id = json['id'];
-    customerCode = json['customerCode'];
+    customerCode = json['customerCode'] ?? json['customer_code'];
     name = json['name'];
-    proprietorName = json['proprietorName'];
-    drugLicenseNo = json['drugLicenseNo'];
+    proprietorName = json['proprietorName'] ?? json['proprietor_name'];
+    drugLicenseNo = json['drugLicenseNo'] ?? json['drug_license_no'];
+    drugLicenseExpiryDate = json['drugLicenseExpiryDate'] ?? json['drug_license_expiry_date'];
+    tradeLicenseNo = json['tradeLicenseNo'] ?? json['trade_license_no'];
     phone = json['phone'];
+    email = json['email'];
     address = json['address'];
-    customerType = json['customerType'];
+    customerType = json['customerType'] ?? json['customer_type'];
     city = json['city'];
-    currentBalance = json['currentBalance'];
-    creditLimit = json['creditLimit'];
-    isActive = json['isActive'];
+    currentBalance = json['currentBalance']?.toString() ?? json['current_balance']?.toString();
+    creditLimit = json['creditLimit']?.toString() ?? json['credit_limit']?.toString();
+    isActive = json['isActive'] ?? json['is_active'];
   }
 
   Map<String, dynamic> toJson() {
@@ -49,7 +58,10 @@ class CustomerModel {
     data['name'] = name;
     data['proprietorName'] = proprietorName;
     data['drugLicenseNo'] = drugLicenseNo;
+    data['drugLicenseExpiryDate'] = drugLicenseExpiryDate;
+    data['tradeLicenseNo'] = tradeLicenseNo;
     data['phone'] = phone;
+    data['email'] = email;
     data['address'] = address;
     data['customerType'] = customerType;
     data['city'] = city;

@@ -87,6 +87,7 @@ final class Endpoints {
   // Module 3: Pharmacy Directory
   static String searchCustomers() => "/api/customers/";
   static String addPharmacy() => "/api/customers/";
+  static String addCustomer() => "/api/customers/";
 
   // Module 4: Products & Inventory
   static String stockLevels() => "/api/stock-levels/";
