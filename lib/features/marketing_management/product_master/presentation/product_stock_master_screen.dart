@@ -19,6 +19,7 @@ class _ProductStockMasterScreenState extends State<ProductStockMasterScreen>
   final ProductStockService _service = ProductStockService();
 
   List<ProductMasterModel> _products = [];
+  int? _totalProductCount;
   List<BatchStockLevelModel> _stockLevels = [];
   List<LowStockProductModel> _lowStockProducts = [];
   List<BatchStockLevelModel> _expiringBatches = [];
@@ -56,6 +57,7 @@ class _ProductStockMasterScreenState extends State<ProductStockMasterScreen>
     final items = await _service.getProducts(search: _searchController.text);
     setState(() {
       _products = items;
+      _totalProductCount = _service.totalProductCount;
       _isLoadingProducts = false;
     });
   }
@@ -365,14 +367,17 @@ class _ProductStockMasterScreenState extends State<ProductStockMasterScreen>
                   ),
                 ),
                 const SizedBox(height: 10),
-                Row(
+                GridView.count(
+                  crossAxisCount: 2,
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  crossAxisSpacing: 8,
+                  mainAxisSpacing: 8,
+                  childAspectRatio: 2.5,
                   children: [
-                    _buildKpiCard('Total Products', '${_products.length}', Colors.blue),
-                    const SizedBox(width: 8),
+                    _buildKpiCard('Total Products', '${_totalProductCount ?? _products.length}', Colors.blue),
                     _buildKpiCard('Active Batches', '${_stockLevels.length}', Colors.teal),
-                    const SizedBox(width: 8),
                     _buildKpiCard('Low Stock', '${_lowStockProducts.length}', Colors.orange),
-                    const SizedBox(width: 8),
                     _buildKpiCard('Expiring <90d', '${_expiringBatches.length}', Colors.red),
                   ],
                 ),
@@ -417,38 +422,35 @@ class _ProductStockMasterScreenState extends State<ProductStockMasterScreen>
   }
 
   Widget _buildKpiCard(String label, String value, Color color) {
-    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.1),
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: color.withValues(alpha: 0.3)),
-        ),
-        child: Column(
-          children: [
-            Text(
-              value,
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 16,
-                color: color,
-              ),
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: color.withValues(alpha: 0.3)),
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Text(
+            value,
+            style: TextStyle(
+              fontWeight: FontWeight.bold,
+              fontSize: 16,
+              color: color,
             ),
-            const SizedBox(height: 2),
-            Text(
-              label,
-              textAlign: TextAlign.center,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 10,
-                color: Colors.grey[800],
-                fontWeight: FontWeight.w500,
-              ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            label,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 11,
+              color: Colors.grey[800],
+              fontWeight: FontWeight.w500,
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

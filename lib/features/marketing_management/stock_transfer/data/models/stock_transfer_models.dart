@@ -95,3 +95,77 @@ class CreateTransferRequest {
     'items': items.map((e) => e.toJson()).toList(),
   };
 }
+
+class StockTransferModel {
+  final int id;
+  final String transferNumber;
+  final WarehouseModel fromWarehouse;
+  final WarehouseModel toWarehouse;
+  final String transferDate;
+  final String status;
+  final String transferredBy;
+  final String? notes;
+  final List<StockTransferItemModel> items;
+
+  const StockTransferModel({
+    required this.id,
+    required this.transferNumber,
+    required this.fromWarehouse,
+    required this.toWarehouse,
+    required this.transferDate,
+    required this.status,
+    required this.transferredBy,
+    required this.notes,
+    required this.items,
+  });
+
+  factory StockTransferModel.fromJson(Map<String, dynamic> json) {
+    final from = json['from_warehouse'] ?? json['fromWarehouse'] ?? {};
+    final to = json['to_warehouse'] ?? json['toWarehouse'] ?? {};
+    final rawItems = json['items'] as List? ?? const [];
+
+    return StockTransferModel(
+      id: _asInt(json['id']),
+      transferNumber: (json['transfer_number'] ?? json['transferNumber'] ?? '').toString(),
+      fromWarehouse: WarehouseModel.fromJson(Map<String, dynamic>.from(from as Map)),
+      toWarehouse: WarehouseModel.fromJson(Map<String, dynamic>.from(to as Map)),
+      transferDate: (json['transfer_date'] ?? json['transferDate'] ?? '').toString(),
+      status: (json['status'] ?? 'PENDING').toString(),
+      transferredBy: (json['transferred_by_username'] ?? json['transferredByUsername'] ?? '').toString(),
+      notes: json['notes']?.toString(),
+      items: rawItems
+          .whereType<Map>()
+          .map((item) => StockTransferItemModel.fromJson(Map<String, dynamic>.from(item)))
+          .toList(),
+    );
+  }
+}
+
+class StockTransferItemModel {
+  final int id;
+  final int productId;
+  final String productName;
+  final String batchNumber;
+  final int quantity;
+
+  const StockTransferItemModel({
+    required this.id,
+    required this.productId,
+    required this.productName,
+    required this.batchNumber,
+    required this.quantity,
+  });
+
+  factory StockTransferItemModel.fromJson(Map<String, dynamic> json) {
+    final product = json['product'] is Map ? json['product'] as Map : const {};
+    return StockTransferItemModel(
+      id: _asInt(json['id']),
+      productId: _asInt(product['id'] ?? json['product_id']),
+      productName: (product['name'] ?? json['product_name'] ?? '').toString(),
+      batchNumber: (json['batch_number'] ?? json['batchNumber'] ?? '').toString(),
+      quantity: _asInt(json['quantity']),
+    );
+  }
+}
+
+int _asInt(dynamic value) => value is int ? value : int.tryParse(value?.toString() ?? '') ?? 0;

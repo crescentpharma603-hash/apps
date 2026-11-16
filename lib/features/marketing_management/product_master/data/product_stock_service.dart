@@ -4,6 +4,7 @@ import 'models/product_stock_models.dart';
 
 class ProductStockService {
   final DioSingleton _dioClient = DioSingleton.instance;
+  int? totalProductCount;
 
   Future<List<ProductMasterModel>> getProducts({
     int page = 1,
@@ -11,31 +12,60 @@ class ProductStockService {
     String? search,
     int? categoryId,
   }) async {
+    final products = <ProductMasterModel>[];
     try {
-      final queryParams = <String, dynamic>{
-        'page': page,
-        'page_size': pageSize,
-      };
-      if (search != null && search.isNotEmpty) {
-        queryParams['search'] = search;
+      var currentPage = page;
+      var hasNextPage = true;
+
+      while (hasNextPage) {
+        final queryParams = <String, dynamic>{
+          'page': currentPage,
+          'page_size': pageSize,
+        };
+        if (search != null && search.isNotEmpty) {
+          queryParams['search'] = search;
+        }
+        if (categoryId != null) {
+          queryParams['category'] = categoryId;
+        }
+
+        final response = await _dioClient.dio.get(
+          Endpoints.listProducts(),
+          queryParameters: queryParams,
+        );
+
+        final data = response.data;
+        final nestedData = data is Map ? data['data'] : null;
+        final pageData = nestedData is Map ? nestedData : data;
+        final rawItems = pageData is Map
+            ? (pageData['results'] ?? pageData['data'] ?? const [])
+            : pageData;
+        final items = rawItems is List ? rawItems : const [];
+
+        final rawCount = data is Map
+            ? (data['count'] ??
+                data['total'] ??
+                data['total_count'] ??
+                (nestedData is Map
+                    ? (nestedData['count'] ?? nestedData['total'])
+                    : null))
+            : null;
+        totalProductCount = int.tryParse(rawCount?.toString() ?? '') ??
+            totalProductCount;
+
+        products.addAll(items.map((item) => ProductMasterModel.fromJson(item)));
+        final next = pageData is Map ? pageData['next'] : null;
+        hasNextPage = items.isNotEmpty &&
+            (next != null ||
+                (totalProductCount != null
+                    ? products.length < totalProductCount!
+                    : items.length >= pageSize));
+        currentPage++;
       }
-      if (categoryId != null) {
-        queryParams['category'] = categoryId;
-      }
 
-      final response = await _dioClient.dio.get(
-        Endpoints.listProducts(),
-        queryParameters: queryParams,
-      );
-
-      final data = response.data;
-      final List items = data is Map && data.containsKey('data')
-          ? data['data']
-          : (data is Map && data.containsKey('results') ? data['results'] : (data is List ? data : []));
-
-      return items.map((e) => ProductMasterModel.fromJson(e)).toList();
+      return products;
     } catch (e) {
-      return [];
+      return products;
     }
   }
 

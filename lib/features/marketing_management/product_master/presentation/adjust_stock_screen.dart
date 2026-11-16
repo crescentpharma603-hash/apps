@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_easyloading/flutter_easyloading.dart';
-import 'package:intl/intl.dart';
 import '../../../../constants/app_colors.dart';
 import '../../../../helpers/di.dart';
 import '../data/models/product_stock_models.dart';
@@ -29,8 +28,6 @@ class _AdjustStockScreenState extends State<AdjustStockScreen> {
   final TextEditingController _quantityController = TextEditingController();
   final TextEditingController _refController = TextEditingController();
   final TextEditingController _notesController = TextEditingController();
-  final TextEditingController _mfgDateController = TextEditingController();
-  final TextEditingController _expDateController = TextEditingController();
   final TextEditingController _productSearchController = TextEditingController();
 
   // Selected State
@@ -91,8 +88,6 @@ class _AdjustStockScreenState extends State<AdjustStockScreen> {
     _quantityController.dispose();
     _refController.dispose();
     _notesController.dispose();
-    _mfgDateController.dispose();
-    _expDateController.dispose();
     _productSearchController.dispose();
     super.dispose();
   }
@@ -135,30 +130,6 @@ class _AdjustStockScreenState extends State<AdjustStockScreen> {
     } catch (e) {
       setState(() => _isLoadingInitial = false);
       EasyLoading.showError('Failed to load products and warehouses');
-    }
-  }
-
-  Future<void> _pickDate(TextEditingController controller) async {
-    final DateTime? picked = await showDatePicker(
-      context: context,
-      initialDate: DateTime.now(),
-      firstDate: DateTime(2020),
-      lastDate: DateTime(2035),
-      builder: (context, child) {
-        return Theme(
-          data: Theme.of(context).copyWith(
-            colorScheme: const ColorScheme.light(
-              primary: AppColors.primary,
-              onPrimary: Colors.white,
-              onSurface: AppColors.textDark,
-            ),
-          ),
-          child: child!,
-        );
-      },
-    );
-    if (picked != null) {
-      controller.text = DateFormat('yyyy-MM-dd').format(picked);
     }
   }
 
@@ -430,33 +401,74 @@ class _AdjustStockScreenState extends State<AdjustStockScreen> {
                             itemBuilder: (context, index) {
                               final item = filtered[index];
                               final isSelected = _selectedProduct?.id == item.id;
-                              return ListTile(
-                                leading: CircleAvatar(
-                                  backgroundColor: isSelected ? AppColors.primary : AppColors.background,
-                                  child: Icon(
-                                    Icons.medication_rounded,
-                                    color: isSelected ? Colors.white : AppColors.primary,
+                              final stockColor = item.totalStock > 0
+                                  ? const Color(0xFF168A68)
+                                  : const Color(0xFFD97706);
+                              return Material(
+                                color: isSelected
+                                    ? AppColors.primary.withValues(alpha: 0.06)
+                                    : Colors.white,
+                                borderRadius: BorderRadius.circular(12),
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(12),
+                                  onTap: () {
+                                    setState(() {
+                                      _selectedProduct = item;
+                                    });
+                                    Navigator.pop(context);
+                                  },
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 13,
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            item.name,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 14,
+                                              fontWeight: isSelected
+                                                  ? FontWeight.w700
+                                                  : FontWeight.w600,
+                                              color: const Color(0xFF25313C),
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 12),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 10,
+                                            vertical: 6,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: stockColor.withValues(alpha: 0.10),
+                                            borderRadius: BorderRadius.circular(20),
+                                          ),
+                                          child: Text(
+                                            '${item.totalStock} ${item.unit}',
+                                            style: TextStyle(
+                                              color: stockColor,
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                        ),
+                                        if (isSelected) ...[
+                                          const SizedBox(width: 8),
+                                          const Icon(
+                                            Icons.check_circle,
+                                            color: AppColors.primary,
+                                            size: 18,
+                                          ),
+                                        ],
+                                      ],
+                                    ),
                                   ),
                                 ),
-                                title: Text(
-                                  item.name,
-                                  style: TextStyle(
-                                    fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
-                                  ),
-                                ),
-                                subtitle: Text(
-                                  '${item.genericName ?? 'N/A'} • Stock: ${item.totalStock} ${item.unit}',
-                                  style: TextStyle(fontSize: 12, color: Colors.grey[600]),
-                                ),
-                                trailing: isSelected
-                                    ? const Icon(Icons.check_circle, color: AppColors.primary)
-                                    : null,
-                                onTap: () {
-                                  setState(() {
-                                    _selectedProduct = item;
-                                  });
-                                  Navigator.pop(context);
-                                },
                               );
                             },
                           ),
@@ -507,8 +519,6 @@ class _AdjustStockScreenState extends State<AdjustStockScreen> {
           'batch_number': _batchController.text.trim(),
           'movement_type': _selectedMovementType,
           'quantity': qty,
-          'mfg_date': _mfgDateController.text.isNotEmpty ? _mfgDateController.text : null,
-          'expiry_date': _expDateController.text.isNotEmpty ? _expDateController.text : null,
           'reference_no': _refController.text.trim(),
           'notes': _notesController.text.trim(),
         };
@@ -685,68 +695,6 @@ class _AdjustStockScreenState extends State<AdjustStockScreen> {
                           ),
                           const SizedBox(height: 16),
 
-                          // Dates Row (Mfg & Expiry)
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    const Text('Mfg Date', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
-                                    const SizedBox(height: 6),
-                                    TextFormField(
-                                      controller: _mfgDateController,
-                                      readOnly: true,
-                                      decoration: InputDecoration(
-                                        hintText: 'YYYY-MM-DD',
-                                        prefixIcon: const Icon(Icons.calendar_today_rounded, size: 18, color: AppColors.primary),
-                                        filled: true,
-                                        fillColor: AppColors.background,
-                                        border: OutlineInputBorder(
-                                          borderRadius: BorderRadius.circular(12),
-                                          borderSide: const BorderSide(color: AppColors.border),
-                                        ),
-                                        enabledBorder: OutlineInputBorder(
-                                          borderRadius: BorderRadius.circular(12),
-                                          borderSide: const BorderSide(color: AppColors.border),
-                                        ),
-                                      ),
-                                      onTap: () => _pickDate(_mfgDateController),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    const Text('Expiry Date', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
-                                    const SizedBox(height: 6),
-                                    TextFormField(
-                                      controller: _expDateController,
-                                      readOnly: true,
-                                      decoration: InputDecoration(
-                                        hintText: 'YYYY-MM-DD',
-                                        prefixIcon: const Icon(Icons.event_busy_rounded, size: 18, color: AppColors.primary),
-                                        filled: true,
-                                        fillColor: AppColors.background,
-                                        border: OutlineInputBorder(
-                                          borderRadius: BorderRadius.circular(12),
-                                          borderSide: const BorderSide(color: AppColors.border),
-                                        ),
-                                        enabledBorder: OutlineInputBorder(
-                                          borderRadius: BorderRadius.circular(12),
-                                          borderSide: const BorderSide(color: AppColors.border),
-                                        ),
-                                      ),
-                                      onTap: () => _pickDate(_expDateController),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
                           const SizedBox(height: 16),
 
                           // Quantity Input

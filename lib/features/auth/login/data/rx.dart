@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'dart:developer';
 import 'package:dio/dio.dart';
 import 'package:rxdart/rxdart.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -24,6 +25,10 @@ class PostLoginRx extends RxResponseInt<LoginResponseModel> {
       Response response = await postHttp(Endpoints.mpoLogin(), data);
 
       if (response.statusCode == 200) {
+        log("=================== [LOGIN API RAW RESPONSE] ===================");
+        log("Response Data: ${response.data}");
+        log("===============================================================");
+
         final parsed = LoginResponseModel.fromJson(response.data);
 
         if (parsed.access != null) {
@@ -43,28 +48,42 @@ class PostLoginRx extends RxResponseInt<LoginResponseModel> {
           }
 
           // 3. Save User ID to BOTH
-          if (parsed.user?.id != null) {
-            appData.write(kKeyUserID, parsed.user!.id);
-            appData.write(kKeyUserName, parsed.user!.username ?? '');
-            if (parsed.user!.roleStr != null) {
-              appData.write('role_name', parsed.user!.roleStr);
-            }
-            appData.write('is_superuser', parsed.user!.isSuperuser ?? false);
-            await prefs.setInt('user_id', parsed.user!.id!);  // ✅ For background
-            await prefs.setString('username', parsed.user!.username ?? '');
-            if (parsed.user!.roleStr != null) {
-              await prefs.setString('role_name', parsed.user!.roleStr!);
-            }
-            await prefs.setBool('is_superuser', parsed.user!.isSuperuser ?? false);
+          if (parsed.user != null) {
+            final user = parsed.user!;
+            final roleName = user.roleStr ?? user.roleObj?.roleName ?? '';
+            final isSuper = user.isSuperuser ?? false;
+            final isStaff = user.isStaff ?? false;
 
-            debugPrint('====================================');
-            debugPrint('🔑 [LOGIN SUCCESS USER INFO]');
-            debugPrint('👤 ID: ${parsed.user!.id}');
-            debugPrint('👤 Username: ${parsed.user!.username}');
-            debugPrint('🏷️ Role: ${parsed.user!.roleStr}');
-            debugPrint('👑 isSuperuser (calculated): ${parsed.user!.isSuperuser}');
-            debugPrint('💾 Stored in appData: is_superuser = ${appData.read('is_superuser')}, role_name = ${appData.read('role_name')}');
-            debugPrint('====================================');
+            appData.write(kKeyUserID, user.id);
+            appData.write(kKeyUserName, user.username ?? '');
+            appData.write('is_superuser', isSuper);
+            appData.write('is_staff', isStaff);
+            appData.write('role', roleName);
+            appData.write('role_type', roleName);
+            appData.write('role_name', roleName);
+
+            if (user.id != null) await prefs.setInt('user_id', user.id!);
+            await prefs.setString('username', user.username ?? '');
+            await prefs.setBool('is_superuser', isSuper);
+            await prefs.setBool('is_staff', isStaff);
+            await prefs.setString('role', roleName);
+            await prefs.setString('role_name', roleName);
+
+            final bool hasSuperAdminPrivilege = isSuper ||
+                isStaff ||
+                roleName.toLowerCase().contains('super') ||
+                roleName.toLowerCase().contains('admin');
+
+            log("=================== [LOGIN USER & ROLE CHECK] ===================");
+            log("User ID               : ${user.id}");
+            log("Username              : ${user.username}");
+            log("Employee ID           : ${user.employeeId}");
+            log("Role Name             : $roleName");
+            log("is_superuser (flag)   : $isSuper");
+            log("is_staff (flag)       : $isStaff");
+            log("Super Admin Access?   : ${hasSuperAdminPrivilege ? '✅ YES (SUPER ADMIN)' : '❌ NO (REGULAR USER)'}");
+            log("Saved in appData      -> is_superuser: ${appData.read('is_superuser')}, role: ${appData.read('role')}");
+            log("=================================================================");
           }
 
           // Update Dio headers for subsequent API calls

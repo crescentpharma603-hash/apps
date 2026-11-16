@@ -1,3 +1,4 @@
+import 'dart:developer';
 import 'package:flutter/material.dart';
 import 'package:flutter_easyloading/flutter_easyloading.dart';
 import 'package:provider/provider.dart';
@@ -34,11 +35,16 @@ class _MarketingDashboardScreenState extends State<MarketingDashboardScreen> {
 
   bool _checkIsSuperUser() {
     final isSuper = appData.read('is_superuser') ?? false;
-    final roleName = appData.read('role_name') as String?;
+    final roleName = (appData.read('role_name') ??
+            appData.read('role') ??
+            appData.read('role_type'))
+        as String?;
+    final isStaff = appData.read('is_staff') ?? false;
     final username = appData.read(kKeyUserName);
     final userId = appData.read(kKeyUserID);
 
-    final result = (isSuper == true) || (roleName != null && roleName.toLowerCase().contains('super admin'));
+    final role = roleName?.toLowerCase() ?? '';
+    final result = isSuper == true || isStaff == true || role.contains('super') || role.contains('admin');
 
     debugPrint('📊 [DASHBOARD USER CHECK] User: $username (ID: $userId) | role: $roleName | is_superuser: $isSuper => HAS_SUPER_ACCESS: $result');
 

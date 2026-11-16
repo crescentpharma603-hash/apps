@@ -94,6 +94,7 @@ final class Endpoints {
   static String listProducts() => "/api/products/";
   static String listWarehouses() => "/api/warehouses/";
   static String stockTransfers() => "/api/stock-transfers/";
+  static String stockTransferDetail(int id) => "/api/stock-transfers/$id/";
   static String adjustStock() => "/api/stock-movements/adjust/";
   static String recordMovement() => "/api/stock-movements/record-movement/";
 

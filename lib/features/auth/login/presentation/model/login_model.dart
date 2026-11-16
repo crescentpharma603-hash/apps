@@ -37,6 +37,7 @@ class UserModel {
   String? contact;
   bool? locationBoundedAttendance;
   bool? isSuperuser;
+  bool? isStaff;
 
   UserModel(
       {this.id,
@@ -49,7 +50,8 @@ class UserModel {
       this.roleObj,
       this.contact,
       this.locationBoundedAttendance,
-      this.isSuperuser});
+      this.isSuperuser,
+      this.isStaff});
 
   UserModel.fromJson(Map<String, dynamic> json) {
     id = json['id'];
@@ -88,6 +90,7 @@ class UserModel {
     final rawSuperuser = json['isSuperuser'] ?? json['is_superuser'] ?? false;
     final isRoleSuperAdmin = (roleStr != null && roleStr!.toLowerCase().contains('super admin'));
     isSuperuser = (rawSuperuser == true) || isRoleSuperAdmin;
+    isStaff = json['isStaff'] ?? json['is_staff'] ?? false;
   }
 
   Map<String, dynamic> toJson() {
@@ -106,6 +109,7 @@ class UserModel {
     data['contact'] = contact;
     data['locationBoundedAttendance'] = locationBoundedAttendance;
     data['isSuperuser'] = isSuperuser;
+    data['isStaff'] = isStaff;
     return data;
   }
 }
