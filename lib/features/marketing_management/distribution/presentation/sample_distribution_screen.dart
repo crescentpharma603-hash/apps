@@ -1,5 +1,5 @@
 ﻿import 'dart:async';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_easyloading/flutter_easyloading.dart';
 import '../../../../networks/api_acess.dart';
 import '../../../../common_wigdets/app_toast.dart';
@@ -216,14 +216,14 @@ class _SampleDistributionScreenState extends State<SampleDistributionScreen> {
   // ───────────────────── Dialog: Add New Doctor ─────────────────────
 
   void _showAddDoctorDialog() {
-    final _nameCtrl = TextEditingController();
-    final _degreesCtrl = TextEditingController();
-    final _specialtyCtrl = TextEditingController();
-    final _bmdcCtrl = TextEditingController();
-    final _chamberCtrl = TextEditingController();
-    final _addressCtrl = TextEditingController();
-    final _phoneCtrl = TextEditingController();
-    String _visitingShift = 'MORNING';
+    final nameCtrl = TextEditingController();
+    final degreesCtrl = TextEditingController();
+    final specialtyCtrl = TextEditingController();
+    final bmdcCtrl = TextEditingController();
+    final chamberCtrl = TextEditingController();
+    final addressCtrl = TextEditingController();
+    final phoneCtrl = TextEditingController();
+    String visitingShift = 'MORNING';
 
     showDialog(
       context: context,
@@ -234,24 +234,24 @@ class _SampleDistributionScreenState extends State<SampleDistributionScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                _buildDialogTextField(_nameCtrl, 'Doctor Name'),
+                _buildDialogTextField(nameCtrl, 'Doctor Name'),
                 const SizedBox(height: 8),
-                _buildDialogTextField(_degreesCtrl, 'Degrees'),
+                _buildDialogTextField(degreesCtrl, 'Degrees'),
                 const SizedBox(height: 8),
-                _buildDialogTextField(_specialtyCtrl, 'Specialty'),
+                _buildDialogTextField(specialtyCtrl, 'Specialty'),
                 const SizedBox(height: 8),
-                _buildDialogTextField(_bmdcCtrl, 'BMDC Reg. Number'),
+                _buildDialogTextField(bmdcCtrl, 'BMDC Reg. Number'),
                 const SizedBox(height: 8),
                 _buildDialogTextField(
-                    _chamberCtrl, 'Chamber / Hospital Name'),
+                    chamberCtrl, 'Chamber / Hospital Name'),
                 const SizedBox(height: 8),
-                _buildDialogTextField(_addressCtrl, 'Address'),
+                _buildDialogTextField(addressCtrl, 'Address'),
                 const SizedBox(height: 8),
-                _buildDialogTextField(_phoneCtrl, 'Phone',
+                _buildDialogTextField(phoneCtrl, 'Phone',
                     keyboardType: TextInputType.phone),
                 const SizedBox(height: 8),
                 DropdownButtonFormField<String>(
-                  value: _visitingShift,
+                  initialValue: visitingShift,
                   decoration: const InputDecoration(
                     labelText: 'Visiting Shift',
                     border: OutlineInputBorder(),
@@ -261,7 +261,7 @@ class _SampleDistributionScreenState extends State<SampleDistributionScreen> {
                           value: s, child: Text(s)))
                       .toList(),
                   onChanged: (val) =>
-                      setDialogState(() => _visitingShift = val!),
+                      setDialogState(() => visitingShift = val!),
                 ),
               ],
             ),
@@ -273,20 +273,20 @@ class _SampleDistributionScreenState extends State<SampleDistributionScreen> {
             ),
             ElevatedButton(
               onPressed: () {
-                if (_nameCtrl.text.trim().isEmpty) {
+                if (nameCtrl.text.trim().isEmpty) {
                   AppToast.error('Doctor name is required');
                   return;
                 }
                 Navigator.pop(context);
                 _addNewDoctor({
-                  "name": _nameCtrl.text.trim(),
-                  "degrees": _degreesCtrl.text.trim(),
-                  "specialty": _specialtyCtrl.text.trim(),
-                  "bmdcRegNumber": _bmdcCtrl.text.trim(),
-                  "chamberOrHospitalName": _chamberCtrl.text.trim(),
-                  "address": _addressCtrl.text.trim(),
-                  "visitingShift": _visitingShift,
-                  "phone": _phoneCtrl.text.trim(),
+                  "name": nameCtrl.text.trim(),
+                  "degrees": degreesCtrl.text.trim(),
+                  "specialty": specialtyCtrl.text.trim(),
+                  "bmdcRegNumber": bmdcCtrl.text.trim(),
+                  "chamberOrHospitalName": chamberCtrl.text.trim(),
+                  "address": addressCtrl.text.trim(),
+                  "visitingShift": visitingShift,
+                  "phone": phoneCtrl.text.trim(),
                 });
               },
               child: const Text('Save Doctor'),
@@ -611,7 +611,7 @@ class _SampleDistributionScreenState extends State<SampleDistributionScreen> {
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
           itemCount: _sampleItems.length,
-          separatorBuilder: (_, __) => const Divider(height: 1),
+          separatorBuilder: (_, _) => const Divider(height: 1),
           itemBuilder: (context, index) {
             final item = _sampleItems[index];
             return ListTile(
@@ -651,7 +651,7 @@ class _SampleDistributionScreenState extends State<SampleDistributionScreen> {
           _selectedWarehouse = warehouses.first;
         }
         return DropdownButtonFormField<WarehouseModel>(
-          value: _selectedWarehouse,
+          initialValue: _selectedWarehouse,
           decoration: const InputDecoration(
             labelText: 'Warehouse',
             border: OutlineInputBorder(),
@@ -772,14 +772,14 @@ class _SampleDistributionScreenState extends State<SampleDistributionScreen> {
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
               itemCount: samples.length,
-              separatorBuilder: (_, __) => const Divider(height: 1),
+              separatorBuilder: (_, _) => const Divider(height: 1),
               itemBuilder: (context, index) {
                 final s = samples[index];
                 final itemCount = s.items?.length ?? 0;
                 return ExpansionTile(
                   leading: const CircleAvatar(
-                    child: Icon(Icons.medical_services, color: Colors.white),
                     backgroundColor: Colors.purple,
+                    child: Icon(Icons.medical_services, color: Colors.white),
                   ),
                   title: Text(s.doctorName ?? 'Unknown Doctor'),
                   subtitle: Text(
@@ -805,7 +805,7 @@ class _SampleDistributionScreenState extends State<SampleDistributionScreen> {
                             physics:
                             const NeverScrollableScrollPhysics(),
                             itemCount: itemCount,
-                            separatorBuilder: (_, __) =>
+                            separatorBuilder: (_, _) =>
                             const Divider(height: 1),
                             itemBuilder: (context, i) {
                               final item = s.items![i];

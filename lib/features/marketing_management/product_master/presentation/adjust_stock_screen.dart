@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_easyloading/flutter_easyloading.dart';
 import '../../../../constants/app_colors.dart';
 import '../../../../helpers/di.dart';
@@ -8,11 +8,13 @@ import '../data/product_stock_service.dart';
 class AdjustStockScreen extends StatefulWidget {
   final ProductMasterModel? initialProduct;
   final StockWarehouseModel? initialWarehouse;
+  final BatchStockLevelModel? initialStockLevel;
 
   const AdjustStockScreen({
     super.key,
     this.initialProduct,
     this.initialWarehouse,
+    this.initialStockLevel,
   });
 
   @override
@@ -77,8 +79,15 @@ class _AdjustStockScreenState extends State<AdjustStockScreen> {
   @override
   void initState() {
     super.initState();
-    _selectedProduct = widget.initialProduct;
-    _selectedWarehouse = widget.initialWarehouse;
+    _selectedProduct =
+        widget.initialStockLevel?.product ?? widget.initialProduct;
+    _selectedWarehouse =
+        widget.initialStockLevel?.warehouse ?? widget.initialWarehouse;
+    _batchController.text = widget.initialStockLevel?.batchNumber ?? '';
+    if (widget.initialStockLevel != null) {
+      _quantityController.text =
+          widget.initialStockLevel!.quantity.toString();
+    }
     _loadInitialData();
   }
 
@@ -116,6 +125,16 @@ class _AdjustStockScreenState extends State<AdjustStockScreen> {
         _products = results[0] as List<ProductMasterModel>;
         _warehouses = results[1] as List<StockWarehouseModel>;
 
+        final selectedWarehouseId = _selectedWarehouse?.id;
+        if (selectedWarehouseId != null) {
+          _selectedWarehouse = null;
+          for (final warehouse in _warehouses) {
+            if (warehouse.id == selectedWarehouseId) {
+              _selectedWarehouse = warehouse;
+              break;
+            }
+          }
+        }
         // Set default warehouse if available
         if (_selectedWarehouse == null && _warehouses.isNotEmpty) {
           _selectedWarehouse = _warehouses.first;
@@ -643,7 +662,7 @@ class _AdjustStockScreenState extends State<AdjustStockScreen> {
                           ),
                           const SizedBox(height: 6),
                           DropdownButtonFormField<StockWarehouseModel>(
-                            value: _selectedWarehouse,
+                            initialValue: _selectedWarehouse,
                             decoration: InputDecoration(
                               prefixIcon: const Icon(Icons.warehouse_rounded, color: AppColors.primary),
                               filled: true,

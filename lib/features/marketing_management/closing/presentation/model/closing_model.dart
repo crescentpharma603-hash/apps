@@ -84,8 +84,15 @@ class PeriodInfo {
   String? monthName;
   int? year;
   int? daysInMonth;
+  String? rangeLabel;
 
-  PeriodInfo({this.month, this.monthName, this.year, this.daysInMonth});
+  PeriodInfo({
+    this.month,
+    this.monthName,
+    this.year,
+    this.daysInMonth,
+    this.rangeLabel,
+  });
 
   PeriodInfo.fromJson(Map<String, dynamic> json) {
     month = json['month'];

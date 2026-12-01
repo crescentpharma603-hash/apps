@@ -1,10 +1,8 @@
-﻿import 'package:flutter/material.dart';
+﻿import 'package:material_ui/material_ui.dart';
 import 'package:flutter_easyloading/flutter_easyloading.dart';
 import '../../../../networks/api_acess.dart';
 import '../../../../common_wigdets/app_toast.dart';
 import '../../dashboard/presentation/model/report_models.dart';
-import '../../../../provider/marketing_provider.dart';
-import 'package:provider/provider.dart';
 import '../../../../helpers/di.dart';
 import '../../../../constants/app_constants.dart';
 
@@ -272,10 +270,10 @@ class _TargetTrackingScreenState extends State<TargetTrackingScreen>
                                 ),
                               ),
                             );
-                          }).toList(),
+                          }),
                       ],
                     );
-                  }).toList(),
+                  }),
               ],
             ),
           );

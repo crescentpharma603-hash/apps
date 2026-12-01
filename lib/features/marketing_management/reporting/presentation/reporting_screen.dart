@@ -1,6 +1,4 @@
-﻿import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
-import '../../../../provider/marketing_provider.dart';
+﻿import 'package:material_ui/material_ui.dart';
 import '../../../../networks/api_acess.dart';
 import '../../dashboard/presentation/model/report_models.dart';
 import './model/reporting_model.dart';
@@ -316,12 +314,12 @@ class _ReportingScreenState extends State<ReportingScreen>
                                     ],
                                   ),
                                 );
-                              }).toList(),
+                              }),
                           ],
                         ),
                       ),
                     );
-                  }).toList(),
+                  }),
               ],
             ),
           );

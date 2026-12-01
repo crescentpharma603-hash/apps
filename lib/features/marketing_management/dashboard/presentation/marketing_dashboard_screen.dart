@@ -1,5 +1,4 @@
-import 'dart:developer';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_easyloading/flutter_easyloading.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -7,6 +6,7 @@ import '../../../../networks/dio/dio.dart';
 import '../../../../provider/marketing_provider.dart';
 import '../../../../networks/api_acess.dart';
 import '../../../../common_wigdets/app_toast.dart';
+import '../../../../constants/app_colors.dart';
 import '../../../../constants/app_constants.dart';
 import '../../../../helpers/di.dart';
 import '../presentation/model/report_models.dart';
@@ -252,8 +252,16 @@ class _MarketingDashboardScreenState extends State<MarketingDashboardScreen> {
         padding: EdgeInsets.zero,
         children: [
           DrawerHeader(
-            decoration: BoxDecoration(
-              color: Theme.of(context).primaryColor,
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  AppColors.primaryDark,
+                  AppColors.primary,
+                  AppColors.primaryLight,
+                ],
+              ),
             ),
             child: const Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -262,7 +270,7 @@ class _MarketingDashboardScreenState extends State<MarketingDashboardScreen> {
                 CircleAvatar(
                   radius: 30,
                   backgroundColor: Colors.white,
-                  child: Icon(Icons.person, size: 40, color: Colors.blueGrey),
+                  child: Icon(Icons.person, size: 40, color: AppColors.primary),
                 ),
                 SizedBox(height: 10),
                 Text(
@@ -359,7 +367,7 @@ class _MarketingDashboardScreenState extends State<MarketingDashboardScreen> {
     return WillPopScope(
       onWillPop: _showExitConfirmation,
       child: Scaffold(
-        backgroundColor: Colors.grey[50],
+        backgroundColor: AppColors.background,
         drawer: _buildDrawer(context, isSuperUser),
         appBar: AppBar(
           title: const Text('Marketing Dashboard'),
@@ -394,9 +402,16 @@ class _MarketingDashboardScreenState extends State<MarketingDashboardScreen> {
                   SliverToBoxAdapter(
                     child: Container(
                       padding: const EdgeInsets.all(20),
-                      decoration: BoxDecoration(
-                        color: Theme.of(context).primaryColor,
-                        borderRadius: const BorderRadius.only(
+                      decoration: const BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomRight,
+                          colors: [
+                            AppColors.primary,
+                            AppColors.primaryDark,
+                          ],
+                        ),
+                        borderRadius: BorderRadius.only(
                           bottomLeft: Radius.circular(30),
                           bottomRight: Radius.circular(30),
                         ),

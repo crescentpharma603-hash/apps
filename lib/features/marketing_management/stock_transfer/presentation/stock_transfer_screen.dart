@@ -1,11 +1,11 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_easyloading/flutter_easyloading.dart';
 import 'package:intl/intl.dart';
 import '../data/models/stock_transfer_models.dart';
 import 'data/stock_transfer_service.dart';
 
 class StockTransferScreen extends StatefulWidget {
-  const StockTransferScreen({Key? key}) : super(key: key);
+  const StockTransferScreen({super.key});
 
   @override
   State<StockTransferScreen> createState() => _StockTransferScreenState();
@@ -26,7 +26,7 @@ class _StockTransferScreenState extends State<StockTransferScreen>
   List<StockLevelModel> _sourceStockLevels = [];
 
   // Transfer Rows
-  List<_TransferRowData> _transferRows = [];
+  final List<_TransferRowData> _transferRows = [];
 
   bool _isLoadingWarehouses = true;
   bool _isLoadingStocks = false;
@@ -251,7 +251,7 @@ class _StockTransferScreenState extends State<StockTransferScreen>
       child: ListView.separated(
         padding: const EdgeInsets.all(12),
         itemCount: _transfers.length,
-        separatorBuilder: (_, __) => const SizedBox(height: 8),
+        separatorBuilder: (_, _) => const SizedBox(height: 8),
         itemBuilder: (context, index) {
           final transfer = _transfers[index];
           return Card(
@@ -340,7 +340,7 @@ class _StockTransferScreenState extends State<StockTransferScreen>
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     DropdownButtonFormField<WarehouseModel>(
-                      value: source,
+                      initialValue: source,
                       isExpanded: true,
                       decoration: const InputDecoration(labelText: 'Source warehouse'),
                       items: dialogWarehouses
@@ -357,7 +357,7 @@ class _StockTransferScreenState extends State<StockTransferScreen>
                     ),
                     DropdownButtonFormField<WarehouseModel>(
                       key: ValueKey(source?.id),
-                      value: destination,
+                      initialValue: destination,
                       isExpanded: true,
                       decoration: const InputDecoration(labelText: 'Destination warehouse'),
                       items: dialogWarehouses
@@ -495,7 +495,7 @@ class _StockTransferScreenState extends State<StockTransferScreen>
           children: [
             DropdownButtonFormField<WarehouseModel>(
               decoration: const InputDecoration(labelText: 'Source Warehouse'),
-              value: _selectedSourceWarehouse,
+              initialValue: _selectedSourceWarehouse,
               items: _warehouses.map((w) {
                 return DropdownMenuItem(value: w, child: Text(w.name));
               }).toList(),
@@ -504,7 +504,7 @@ class _StockTransferScreenState extends State<StockTransferScreen>
             const SizedBox(height: 16),
             DropdownButtonFormField<WarehouseModel>(
               decoration: const InputDecoration(labelText: 'Destination Warehouse'),
-              value: _selectedDestinationWarehouse,
+              initialValue: _selectedDestinationWarehouse,
               items: _warehouses.where((w) => w.id != _selectedSourceWarehouse?.id).map((w) {
                 return DropdownMenuItem(value: w, child: Text(w.name));
               }).toList(),
@@ -569,7 +569,7 @@ class _StockTransferScreenState extends State<StockTransferScreen>
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
               itemCount: _transferRows.length,
-              separatorBuilder: (_, __) => const Divider(),
+              separatorBuilder: (_, _) => const Divider(),
               itemBuilder: (context, index) {
                 final row = _transferRows[index];
 
@@ -589,7 +589,7 @@ class _StockTransferScreenState extends State<StockTransferScreen>
                           labelText: 'Select Product & Batch',
                           contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 0),
                         ),
-                        value: row.selectedStock,
+                        initialValue: row.selectedStock,
                         items: _sourceStockLevels.map((stock) {
                           return DropdownMenuItem(
                             value: stock,

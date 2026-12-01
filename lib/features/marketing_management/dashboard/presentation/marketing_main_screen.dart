@@ -1,12 +1,11 @@
-import 'package:flutter/material.dart';
-import 'package:get/get.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../pos/presentation/pos_screen.dart';
 import '../../tracking/presentation/gps_tracking_screen.dart';
 import 'marketing_dashboard_screen.dart';
 
 class MarketingMainScreen extends StatefulWidget {
-  const MarketingMainScreen({Key? key}) : super(key: key);
+  const MarketingMainScreen({super.key});
 
   @override
   State<MarketingMainScreen> createState() => _MarketingMainScreenState();
@@ -37,7 +36,7 @@ class _MarketingMainScreenState extends State<MarketingMainScreen> {
         decoration: BoxDecoration(
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.1),
+              color: Colors.black.withValues(alpha: 0.1),
               blurRadius: 20,
               offset: const Offset(0, -5),
             ),

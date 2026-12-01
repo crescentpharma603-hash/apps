@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_easyloading/flutter_easyloading.dart';
 import '../../../../helpers/di.dart';
 import '../data/models/product_stock_models.dart';
@@ -6,11 +6,14 @@ import '../data/product_stock_service.dart';
 import 'adjust_stock_screen.dart';
 import '../../stock_transfer/presentation/stock_transfer_screen.dart';
 
+enum _ProductAction { edit, editStock, delete }
+
 class ProductStockMasterScreen extends StatefulWidget {
   const ProductStockMasterScreen({super.key});
 
   @override
-  State<ProductStockMasterScreen> createState() => _ProductStockMasterScreenState();
+  State<ProductStockMasterScreen> createState() =>
+      _ProductStockMasterScreenState();
 }
 
 class _ProductStockMasterScreenState extends State<ProductStockMasterScreen>
@@ -30,6 +33,54 @@ class _ProductStockMasterScreenState extends State<ProductStockMasterScreen>
   bool _isLoadingExpiring = true;
 
   final TextEditingController _searchController = TextEditingController();
+
+  bool _matchesSearch(Iterable<String?> values) {
+    final query = _searchController.text.trim().toLowerCase();
+    return query.isEmpty ||
+        values.any((value) => value?.toLowerCase().contains(query) ?? false);
+  }
+
+  List<ProductMasterModel> get _visibleProducts => _products
+      .where(
+        (product) => _matchesSearch([
+          product.name,
+          product.genericName,
+          product.uniqueId,
+        ]),
+      )
+      .toList();
+
+  List<BatchStockLevelModel> get _visibleStockLevels => _stockLevels
+      .where(
+        (stock) => _matchesSearch([
+          stock.product?.name,
+          stock.product?.genericName,
+          stock.product?.uniqueId,
+          stock.batchNumber,
+        ]),
+      )
+      .toList();
+
+  List<LowStockProductModel> get _visibleLowStockProducts => _lowStockProducts
+      .where(
+        (product) => _matchesSearch([
+          product.name,
+          product.genericName,
+          product.uniqueId,
+        ]),
+      )
+      .toList();
+
+  List<BatchStockLevelModel> get _visibleExpiringBatches => _expiringBatches
+      .where(
+        (batch) => _matchesSearch([
+          batch.product?.name,
+          batch.product?.genericName,
+          batch.product?.uniqueId,
+          batch.batchNumber,
+        ]),
+      )
+      .toList();
 
   @override
   void initState() {
@@ -54,7 +105,7 @@ class _ProductStockMasterScreenState extends State<ProductStockMasterScreen>
 
   Future<void> _fetchProducts() async {
     setState(() => _isLoadingProducts = true);
-    final items = await _service.getProducts(search: _searchController.text);
+    final items = await _service.getProducts();
     setState(() {
       _products = items;
       _totalProductCount = _service.totalProductCount;
@@ -64,7 +115,7 @@ class _ProductStockMasterScreenState extends State<ProductStockMasterScreen>
 
   Future<void> _fetchStockLevels() async {
     setState(() => _isLoadingStocks = true);
-    final items = await _service.getStockLevels(search: _searchController.text);
+    final items = await _service.getStockLevels();
     setState(() {
       _stockLevels = items;
       _isLoadingStocks = false;
@@ -92,8 +143,13 @@ class _ProductStockMasterScreenState extends State<ProductStockMasterScreen>
   bool get _isSuperAdmin {
     final isSuper = appData.read('is_superuser') ?? false;
     final isStaff = appData.read('is_staff') ?? false;
-    final role = (appData.read('role') ?? appData.read('role_type') ?? '').toString().toLowerCase();
-    return isSuper || isStaff || role.contains('super') || role.contains('admin');
+    final role = (appData.read('role') ?? appData.read('role_type') ?? '')
+        .toString()
+        .toLowerCase();
+    return isSuper ||
+        isStaff ||
+        role.contains('super') ||
+        role.contains('admin');
   }
 
   void _showCreateProductDialog() {
@@ -108,13 +164,16 @@ class _ProductStockMasterScreenState extends State<ProductStockMasterScreen>
     final formKey = GlobalKey<FormState>();
 
     // Fetch categories
-    _service.getCategories().then((cats) {
-      categoryList = cats;
-      if (cats.isNotEmpty) selectedCategory = cats.first;
-      loadingCats = false;
-    }).catchError((_) {
-      loadingCats = false;
-    });
+    _service
+        .getCategories()
+        .then((cats) {
+          categoryList = cats;
+          if (cats.isNotEmpty) selectedCategory = cats.first;
+          loadingCats = false;
+        })
+        .catchError((_) {
+          loadingCats = false;
+        });
 
     showDialog(
       context: context,
@@ -134,12 +193,17 @@ class _ProductStockMasterScreenState extends State<ProductStockMasterScreen>
             }
 
             return AlertDialog(
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
               title: Row(
                 children: const [
                   Icon(Icons.add_box_rounded, color: Colors.blue),
                   SizedBox(width: 8),
-                  Text('Create New Product', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                  Text(
+                    'Create New Product',
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                  ),
                 ],
               ),
               content: SingleChildScrollView(
@@ -155,7 +219,9 @@ class _ProductStockMasterScreenState extends State<ProductStockMasterScreen>
                           hintText: 'e.g. Paracetamol 500mg',
                           border: OutlineInputBorder(),
                         ),
-                        validator: (val) => val == null || val.trim().isEmpty ? 'Product name required' : null,
+                        validator: (val) => val == null || val.trim().isEmpty
+                            ? 'Product name required'
+                            : null,
                       ),
                       const SizedBox(height: 12),
                       TextFormField(
@@ -177,10 +243,17 @@ class _ProductStockMasterScreenState extends State<ProductStockMasterScreen>
                             border: OutlineInputBorder(),
                           ),
                           items: categoryList
-                              .map((c) => DropdownMenuItem(value: c, child: Text(c.name)))
+                              .map(
+                                (c) => DropdownMenuItem(
+                                  value: c,
+                                  child: Text(c.name),
+                                ),
+                              )
                               .toList(),
                           onChanged: (val) {
-                            if (val != null) setDialogState(() => selectedCategory = val);
+                            if (val != null) {
+                              setDialogState(() => selectedCategory = val);
+                            }
                           },
                         ),
                         const SizedBox(height: 12),
@@ -192,11 +265,27 @@ class _ProductStockMasterScreenState extends State<ProductStockMasterScreen>
                           labelText: 'Unit *',
                           border: OutlineInputBorder(),
                         ),
-                        items: ['Box', 'Strip', 'Vial', 'Bottle', 'Piece', 'Pack', 'Ampoule']
-                            .map((u) => DropdownMenuItem(value: u, child: Text(u)))
-                            .toList(),
+                        items:
+                            [
+                                  'Box',
+                                  'Strip',
+                                  'Vial',
+                                  'Bottle',
+                                  'Piece',
+                                  'Pack',
+                                  'Ampoule',
+                                ]
+                                .map(
+                                  (u) => DropdownMenuItem(
+                                    value: u,
+                                    child: Text(u),
+                                  ),
+                                )
+                                .toList(),
                         onChanged: (val) {
-                          if (val != null) setDialogState(() => selectedUnit = val);
+                          if (val != null) {
+                            setDialogState(() => selectedUnit = val);
+                          }
                         },
                       ),
                       const SizedBox(height: 12),
@@ -243,12 +332,18 @@ class _ProductStockMasterScreenState extends State<ProductStockMasterScreen>
                       final int catId = selectedCategory?.id ?? 1;
                       await _service.createProduct({
                         'name': nameCtrl.text.trim(),
-                        'generic_name': genericCtrl.text.trim().isNotEmpty ? genericCtrl.text.trim() : null,
+                        'generic_name': genericCtrl.text.trim().isNotEmpty
+                            ? genericCtrl.text.trim()
+                            : null,
                         'unit': selectedUnit,
                         'category_id': catId,
                         'category': catId,
-                        'tp_price': tpCtrl.text.trim().isNotEmpty ? tpCtrl.text.trim() : null,
-                        'mrp_price': mrpCtrl.text.trim().isNotEmpty ? mrpCtrl.text.trim() : null,
+                        'tp_price': tpCtrl.text.trim().isNotEmpty
+                            ? tpCtrl.text.trim()
+                            : null,
+                        'mrp_price': mrpCtrl.text.trim().isNotEmpty
+                            ? mrpCtrl.text.trim()
+                            : null,
                         'is_active': true,
                       });
                       EasyLoading.dismiss();
@@ -267,6 +362,199 @@ class _ProductStockMasterScreenState extends State<ProductStockMasterScreen>
         );
       },
     );
+  }
+
+  Future<void> _editProduct(ProductMasterModel product) async {
+    final nameController = TextEditingController(text: product.name);
+    final genericController = TextEditingController(
+      text: product.genericName ?? '',
+    );
+    final unitController = TextEditingController(text: product.unit);
+    final tpController = TextEditingController(text: product.tpPrice ?? '');
+    final mrpController = TextEditingController(text: product.mrpPrice ?? '');
+    final formKey = GlobalKey<FormState>();
+
+    try {
+      final shouldSave = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Edit Product'),
+          content: SingleChildScrollView(
+            child: Form(
+              key: formKey,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextFormField(
+                    controller: nameController,
+                    decoration: const InputDecoration(
+                      labelText: 'Product Name',
+                    ),
+                    validator: (value) => value == null || value.trim().isEmpty
+                        ? 'Product name is required'
+                        : null,
+                  ),
+                  TextFormField(
+                    controller: genericController,
+                    decoration: const InputDecoration(
+                      labelText: 'Generic Name',
+                    ),
+                  ),
+                  TextFormField(
+                    controller: unitController,
+                    decoration: const InputDecoration(labelText: 'Unit'),
+                    validator: (value) => value == null || value.trim().isEmpty
+                        ? 'Unit is required'
+                        : null,
+                  ),
+                  TextFormField(
+                    controller: tpController,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(labelText: 'TP Price'),
+                  ),
+                  TextFormField(
+                    controller: mrpController,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(labelText: 'MRP Price'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                if (formKey.currentState!.validate()) {
+                  Navigator.pop(dialogContext, true);
+                }
+              },
+              child: const Text('Save'),
+            ),
+          ],
+        ),
+      );
+
+      if (shouldSave != true) return;
+
+      EasyLoading.show(status: 'Updating product...');
+      await _service.updateProduct(product.id, {
+        'name': nameController.text.trim(),
+        'generic_name': genericController.text.trim().isEmpty
+            ? null
+            : genericController.text.trim(),
+        'unit': unitController.text.trim(),
+        'tp_price': tpController.text.trim().isEmpty
+            ? null
+            : tpController.text.trim(),
+        'mrp_price': mrpController.text.trim().isEmpty
+            ? null
+            : mrpController.text.trim(),
+      });
+      EasyLoading.dismiss();
+      EasyLoading.showSuccess('Product updated');
+      await _loadAllData();
+    } catch (error) {
+      EasyLoading.dismiss();
+      EasyLoading.showError('Failed to update product: $error');
+    } finally {
+      nameController.dispose();
+      genericController.dispose();
+      unitController.dispose();
+      tpController.dispose();
+      mrpController.dispose();
+    }
+  }
+
+  Future<void> _confirmDeleteProduct(ProductMasterModel product) async {
+    final shouldDelete = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete Product'),
+        content: Text('Delete "${product.name}"? This cannot be undone.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            style: TextButton.styleFrom(foregroundColor: Colors.red),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (shouldDelete != true) return;
+
+    try {
+      EasyLoading.show(status: 'Deleting product...');
+      await _service.deleteProduct(product.id);
+      EasyLoading.dismiss();
+      EasyLoading.showSuccess('Product deleted');
+      await _loadAllData();
+    } catch (error) {
+      EasyLoading.dismiss();
+      EasyLoading.showError('Failed to delete product: $error');
+    }
+  }
+
+  Future<void> _editStock(ProductMasterModel product) async {
+    if (_isLoadingStocks) {
+      await _fetchStockLevels();
+    }
+    if (!mounted) return;
+
+    final productStocks = _stockLevels
+        .where((stock) => stock.product?.id == product.id)
+        .toList();
+    BatchStockLevelModel? selectedStock;
+    if (productStocks.length == 1) {
+      selectedStock = productStocks.first;
+    } else if (productStocks.length > 1) {
+      selectedStock = await showDialog<BatchStockLevelModel>(
+        context: context,
+        builder: (dialogContext) => SimpleDialog(
+          title: const Text('Select batch to edit'),
+          children: productStocks
+              .map(
+                (stock) => SimpleDialogOption(
+                  onPressed: () => Navigator.pop(dialogContext, stock),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Batch: ${stock.batchNumber}',
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      Text('Warehouse: ${stock.warehouse?.name ?? "N/A"}'),
+                      Text('Current stock: ${stock.quantity} ${product.unit}'),
+                    ],
+                  ),
+                ),
+              )
+              .toList(),
+        ),
+      );
+      if (selectedStock == null) return;
+    }
+
+    if (!mounted) return;
+    final updated = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (context) => AdjustStockScreen(
+          initialProduct: product,
+          initialStockLevel: selectedStock,
+        ),
+      ),
+    );
+    if (updated == true) {
+      await _loadAllData();
+    }
   }
 
   @override
@@ -325,7 +613,10 @@ class _ProductStockMasterScreenState extends State<ProductStockMasterScreen>
           indicatorWeight: 3,
           labelColor: Colors.white,
           unselectedLabelColor: Colors.white70,
-          labelStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+          labelStyle: const TextStyle(
+            fontWeight: FontWeight.bold,
+            fontSize: 13,
+          ),
           tabs: const [
             Tab(icon: Icon(Icons.inventory_2, size: 20), text: 'Products'),
             Tab(icon: Icon(Icons.layers, size: 20), text: 'Batches'),
@@ -344,20 +635,26 @@ class _ProductStockMasterScreenState extends State<ProductStockMasterScreen>
               children: [
                 TextField(
                   controller: _searchController,
-                  onSubmitted: (_) => _loadAllData(),
+                  onChanged: (_) => setState(() {}),
                   decoration: InputDecoration(
-                    hintText: 'Search product, generic, batch or unique ID...',
-                    prefixIcon: const Icon(Icons.search, color: Colors.blueGrey),
+                    hintText: 'Search products or batches...',
+                    prefixIcon: const Icon(
+                      Icons.search,
+                      color: Colors.blueGrey,
+                    ),
                     suffixIcon: _searchController.text.isNotEmpty
                         ? IconButton(
                             icon: const Icon(Icons.clear),
                             onPressed: () {
                               _searchController.clear();
-                              _loadAllData();
+                              setState(() {});
                             },
                           )
                         : null,
-                    contentPadding: const EdgeInsets.symmetric(vertical: 10, horizontal: 16),
+                    contentPadding: const EdgeInsets.symmetric(
+                      vertical: 10,
+                      horizontal: 16,
+                    ),
                     filled: true,
                     fillColor: Colors.grey[100],
                     border: OutlineInputBorder(
@@ -366,21 +663,39 @@ class _ProductStockMasterScreenState extends State<ProductStockMasterScreen>
                     ),
                   ),
                 ),
-                const SizedBox(height: 10),
-                GridView.count(
-                  crossAxisCount: 2,
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  crossAxisSpacing: 8,
-                  mainAxisSpacing: 8,
-                  childAspectRatio: 2.5,
-                  children: [
-                    _buildKpiCard('Total Products', '${_totalProductCount ?? _products.length}', Colors.blue),
-                    _buildKpiCard('Active Batches', '${_stockLevels.length}', Colors.teal),
-                    _buildKpiCard('Low Stock', '${_lowStockProducts.length}', Colors.orange),
-                    _buildKpiCard('Expiring <90d', '${_expiringBatches.length}', Colors.red),
-                  ],
-                ),
+                if (_searchController.text.trim().isEmpty) ...[
+                  const SizedBox(height: 10),
+                  GridView.count(
+                    crossAxisCount: 2,
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    crossAxisSpacing: 8,
+                    mainAxisSpacing: 8,
+                    childAspectRatio: 2.5,
+                    children: [
+                      _buildKpiCard(
+                        'Total Products',
+                        '${_totalProductCount ?? _products.length}',
+                        Colors.blue,
+                      ),
+                      _buildKpiCard(
+                        'Active Batches',
+                        '${_stockLevels.length}',
+                        Colors.teal,
+                      ),
+                      _buildKpiCard(
+                        'Low Stock',
+                        '${_lowStockProducts.length}',
+                        Colors.orange,
+                      ),
+                      _buildKpiCard(
+                        'Expiring <90d',
+                        '${_expiringBatches.length}',
+                        Colors.red,
+                      ),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),
@@ -414,7 +729,10 @@ class _ProductStockMasterScreenState extends State<ProductStockMasterScreen>
               icon: const Icon(Icons.tune_rounded, color: Colors.white),
               label: const Text(
                 'Adjust Stock',
-                style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
             )
           : null,
@@ -459,35 +777,102 @@ class _ProductStockMasterScreenState extends State<ProductStockMasterScreen>
     if (_isLoadingProducts) {
       return const Center(child: CircularProgressIndicator());
     }
-    if (_products.isEmpty) {
+    final products = _visibleProducts;
+    if (products.isEmpty) {
       return const Center(child: Text('No products found'));
     }
     return RefreshIndicator(
       onRefresh: _fetchProducts,
       child: ListView.builder(
         padding: const EdgeInsets.all(12),
-        itemCount: _products.length,
+        itemCount: products.length,
         itemBuilder: (context, index) {
-          final product = _products[index];
+          final product = products[index];
           return Card(
             elevation: 2,
             margin: const EdgeInsets.only(bottom: 10),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
             child: ListTile(
               leading: CircleAvatar(
-                backgroundColor: Theme.of(context).primaryColor.withValues(alpha: 0.1),
-                child: Icon(Icons.medication, color: Theme.of(context).primaryColor),
+                backgroundColor: Theme.of(
+                  context,
+                ).primaryColor.withValues(alpha: 0.1),
+                child: Icon(
+                  Icons.medication,
+                  color: Theme.of(context).primaryColor,
+                ),
               ),
               title: Text(
                 product.name,
-                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 15,
+                ),
               ),
-              subtitle: Text(
-                '${product.genericName ?? "No Generic Name"} • Unique ID: ${product.uniqueId ?? "N/A"}\n'
-                'TP: ৳${product.tpPrice ?? "0.00"} | MRP: ৳${product.mrpPrice ?? "0.00"} | Stock: ${product.totalStock} ${product.unit}',
-                style: TextStyle(fontSize: 12, color: Colors.grey[700]),
+              subtitle: Align(
+                alignment: Alignment.centerLeft,
+                child: Container(
+                  margin: const EdgeInsets.only(top: 6),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFDCFCE7),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: const Color(0xFF86EFAC)),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.inventory_2_outlined,
+                        size: 15,
+                        color: Color(0xFF14532D),
+                      ),
+                      const SizedBox(width: 5),
+                      Text(
+                        'Stock: ${product.totalStock} ${product.unit}',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF14532D),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
-              isThreeLine: true,
+              trailing: _isSuperAdmin
+                  ? PopupMenuButton<_ProductAction>(
+                      tooltip: 'Product actions',
+                      onSelected: (action) async {
+                        if (action == _ProductAction.edit) {
+                          await _editProduct(product);
+                        } else if (action == _ProductAction.editStock) {
+                          await _editStock(product);
+                        } else {
+                          await _confirmDeleteProduct(product);
+                        }
+                      },
+                      itemBuilder: (context) => const [
+                        PopupMenuItem(
+                          value: _ProductAction.edit,
+                          child: Text('Edit'),
+                        ),
+                        PopupMenuItem(
+                          value: _ProductAction.editStock,
+                          child: Text('Edit Stock'),
+                        ),
+                        PopupMenuItem(
+                          value: _ProductAction.delete,
+                          child: Text('Delete'),
+                        ),
+                      ],
+                    )
+                  : null,
             ),
           );
         },
@@ -499,20 +884,23 @@ class _ProductStockMasterScreenState extends State<ProductStockMasterScreen>
     if (_isLoadingStocks) {
       return const Center(child: CircularProgressIndicator());
     }
-    if (_stockLevels.isEmpty) {
+    final stockLevels = _visibleStockLevels;
+    if (stockLevels.isEmpty) {
       return const Center(child: Text('No batch stocks found'));
     }
     return RefreshIndicator(
       onRefresh: _fetchStockLevels,
       child: ListView.builder(
         padding: const EdgeInsets.all(12),
-        itemCount: _stockLevels.length,
+        itemCount: stockLevels.length,
         itemBuilder: (context, index) {
-          final stock = _stockLevels[index];
+          final stock = stockLevels[index];
           return Card(
             elevation: 2,
             margin: const EdgeInsets.only(bottom: 10),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
             child: Padding(
               padding: const EdgeInsets.all(12),
               child: Column(
@@ -523,10 +911,16 @@ class _ProductStockMasterScreenState extends State<ProductStockMasterScreen>
                     children: [
                       Text(
                         stock.product?.name ?? 'Unknown Product',
-                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 15,
+                        ),
                       ),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
                         decoration: BoxDecoration(
                           color: Colors.blue.withValues(alpha: 0.1),
                           borderRadius: BorderRadius.circular(6),
@@ -534,23 +928,35 @@ class _ProductStockMasterScreenState extends State<ProductStockMasterScreen>
                         child: Text(
                           'Batch: ${stock.batchNumber}',
                           style: const TextStyle(
-                              color: Colors.blue, fontWeight: FontWeight.bold, fontSize: 12),
+                            color: Colors.blue,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 12,
+                          ),
                         ),
                       ),
                     ],
                   ),
                   const SizedBox(height: 6),
-                  Text('Warehouse: ${stock.warehouse?.name ?? "N/A"}',
-                      style: TextStyle(color: Colors.grey[700], fontSize: 13)),
+                  Text(
+                    'Warehouse: ${stock.warehouse?.name ?? "N/A"}',
+                    style: TextStyle(color: Colors.grey[700], fontSize: 13),
+                  ),
                   const Divider(),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text('Available: ${stock.availableQuantity} ${stock.product?.unit ?? "Pcs"}',
-                          style: const TextStyle(
-                              fontWeight: FontWeight.bold, color: Colors.green, fontSize: 13)),
-                      Text('Expiry: ${stock.expiryDate ?? "N/A"}',
-                          style: TextStyle(color: Colors.grey[600], fontSize: 12)),
+                      Text(
+                        'Available: ${stock.availableQuantity} ${stock.product?.unit ?? "Pcs"}',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          color: Colors.green,
+                          fontSize: 13,
+                        ),
+                      ),
+                      Text(
+                        'Expiry: ${stock.expiryDate ?? "N/A"}',
+                        style: TextStyle(color: Colors.grey[600], fontSize: 12),
+                      ),
                     ],
                   ),
                 ],
@@ -566,28 +972,35 @@ class _ProductStockMasterScreenState extends State<ProductStockMasterScreen>
     if (_isLoadingLowStock) {
       return const Center(child: CircularProgressIndicator());
     }
-    if (_lowStockProducts.isEmpty) {
+    final products = _visibleLowStockProducts;
+    if (products.isEmpty) {
       return const Center(child: Text('No low stock alerts'));
     }
     return RefreshIndicator(
       onRefresh: _fetchLowStock,
       child: ListView.builder(
         padding: const EdgeInsets.all(12),
-        itemCount: _lowStockProducts.length,
+        itemCount: products.length,
         itemBuilder: (context, index) {
-          final item = _lowStockProducts[index];
+          final item = products[index];
           return Card(
             elevation: 2,
             margin: const EdgeInsets.only(bottom: 10),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
             child: ListTile(
               leading: const CircleAvatar(
                 backgroundColor: Colors.orangeAccent,
                 child: Icon(Icons.warning, color: Colors.white),
               ),
-              title: Text(item.name, style: const TextStyle(fontWeight: FontWeight.bold)),
+              title: Text(
+                item.name,
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
               subtitle: Text(
-                  'Current Stock: ${item.totalStock} | Min Required: ${item.minStockLevel} (Deficit: ${item.deficit})'),
+                'Current Stock: ${item.totalStock} | Min Required: ${item.minStockLevel} (Deficit: ${item.deficit})',
+              ),
             ),
           );
         },
@@ -599,29 +1012,35 @@ class _ProductStockMasterScreenState extends State<ProductStockMasterScreen>
     if (_isLoadingExpiring) {
       return const Center(child: CircularProgressIndicator());
     }
-    if (_expiringBatches.isEmpty) {
+    final batches = _visibleExpiringBatches;
+    if (batches.isEmpty) {
       return const Center(child: Text('No expiring batches found'));
     }
     return RefreshIndicator(
       onRefresh: _fetchExpiring,
       child: ListView.builder(
         padding: const EdgeInsets.all(12),
-        itemCount: _expiringBatches.length,
+        itemCount: batches.length,
         itemBuilder: (context, index) {
-          final batch = _expiringBatches[index];
+          final batch = batches[index];
           return Card(
             elevation: 2,
             margin: const EdgeInsets.only(bottom: 10),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
             child: ListTile(
               leading: const CircleAvatar(
                 backgroundColor: Colors.redAccent,
                 child: Icon(Icons.timer_off, color: Colors.white),
               ),
-              title: Text(batch.product?.name ?? 'Product ${batch.batchNumber}',
-                  style: const TextStyle(fontWeight: FontWeight.bold)),
+              title: Text(
+                batch.product?.name ?? 'Product ${batch.batchNumber}',
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
               subtitle: Text(
-                  'Batch: ${batch.batchNumber} | Expiry: ${batch.expiryDate ?? "N/A"}\nAvailable: ${batch.availableQuantity}'),
+                'Batch: ${batch.batchNumber} | Expiry: ${batch.expiryDate ?? "N/A"}\nAvailable: ${batch.availableQuantity}',
+              ),
             ),
           );
         },

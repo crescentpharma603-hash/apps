@@ -1,6 +1,6 @@
 // ignore_for_file: unnecessary_new, unused_local_variable, prefer_interpolation_to_compose_strings
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 
 final class DateFormatedUtils {

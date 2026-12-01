@@ -1,6 +1,8 @@
 // ignore_for_file: constant_identifier_names
-String? url = 'https://server-crescentpharmabackend-l4ajai-5ed25b-62-84-177-235.sslip.io';
-String baseUrl = 'https://server-crescentpharmabackend-l4ajai-5ed25b-62-84-177-235.sslip.io';
+String? url =
+    'https://server-crescentpharmabackend-l4ajai-5ed25b-62-84-177-235.sslip.io';
+String baseUrl =
+    'https://server-crescentpharmabackend-l4ajai-5ed25b-62-84-177-235.sslip.io';
 
 final class NetworkConstants {
   NetworkConstants._();
@@ -80,8 +82,10 @@ final class Endpoints {
   static String mpoProfile() => "/api/employees/profile/";
 
   // Module 2 & 11: Dashboard & Targets
-  static String liveSalesCommission() => "/api/marketing/reports/my-commission/";
-  static String liveTargetBreakdown() => "/api/marketing/reports/my-achievement/";
+  static String liveSalesCommission() =>
+      "/api/marketing/reports/my-commission/";
+  static String liveTargetBreakdown() =>
+      "/api/marketing/reports/my-achievement/";
   static String consolidatedReport() => "/api/marketing/reports/consolidated/";
 
   // Module 3: Pharmacy Directory
@@ -92,6 +96,7 @@ final class Endpoints {
   // Module 4: Products & Inventory
   static String stockLevels() => "/api/stock-levels/";
   static String listProducts() => "/api/products/";
+  static String productDetail(int id) => "/api/products/$id/";
   static String listWarehouses() => "/api/warehouses/";
   static String stockTransfers() => "/api/stock-transfers/";
   static String stockTransferDetail(int id) => "/api/stock-transfers/$id/";
@@ -101,7 +106,8 @@ final class Endpoints {
   // Module 5, 6, 7: POS, Bill Drafts, Booking
   static String createOrder() => "/api/customer-orders/";
   static String myOrders() => "/api/customer-orders/my-orders/";
-  static String myDrafts() => "/api/customer-orders/my-drafts/"; // ✅ NEW: Dedicated drafts endpoint
+  static String myDrafts() =>
+      "/api/customer-orders/my-drafts/"; // ✅ NEW: Dedicated drafts endpoint
 
   // Module 8: Doctor Sample Distribution
   static String searchDoctors() => "/api/marketing/doctors/";
@@ -111,10 +117,12 @@ final class Endpoints {
       "/api/marketing/doctor-samples/my-samples/";
 
   // Module 9: Monthly Closing Sheet
-  static String monthlyClosingSheet() => "/api/marketing/reports/my-closing-sheet/";
+  static String monthlyClosingSheet() =>
+      "/api/marketing/reports/my-closing-sheet/";
 
   // Allowance Bills (TA/DA)
-  static String allowanceBillGrid(int month, int year) => "/api/allowance-bills/monthly-grid/?month=$month&year=$year";
+  static String allowanceBillGrid(int month, int year) =>
+      "/api/allowance-bills/monthly-grid/?month=$month&year=$year";
   static String saveAllowanceSheet() => "/api/allowance-bills/save-sheet/";
   static String allowanceBillHistory() => "/api/allowance-bills/my-bills/";
 
@@ -122,7 +130,8 @@ final class Endpoints {
   static String shiftCheckIn() => "/api/attendance/check-in/";
   static String shiftCheckOut(int id) => "/api/attendance/$id/check-out/";
   static String todayAttendance() => "/api/attendance/today/";
-  static String attendanceSummary(int month, int year) => "/api/attendance/my-summary/?month=$month&year=$year";
+  static String attendanceSummary(int month, int year) =>
+      "/api/attendance/my-summary/?month=$month&year=$year";
   static String officeLocations() => "/api/office-locations/";
 
   // Module 12: Live Location Tracking

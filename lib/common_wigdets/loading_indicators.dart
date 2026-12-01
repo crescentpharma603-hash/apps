@@ -1,5 +1,5 @@
 import 'package:dotlottie_loader/dotlottie_loader.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:lottie/lottie.dart';
 
 Widget loadingIndicatorCircle({

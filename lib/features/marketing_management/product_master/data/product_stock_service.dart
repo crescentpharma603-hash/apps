@@ -44,18 +44,19 @@ class ProductStockService {
 
         final rawCount = data is Map
             ? (data['count'] ??
-                data['total'] ??
-                data['total_count'] ??
-                (nestedData is Map
-                    ? (nestedData['count'] ?? nestedData['total'])
-                    : null))
+                  data['total'] ??
+                  data['total_count'] ??
+                  (nestedData is Map
+                      ? (nestedData['count'] ?? nestedData['total'])
+                      : null))
             : null;
-        totalProductCount = int.tryParse(rawCount?.toString() ?? '') ??
-            totalProductCount;
+        totalProductCount =
+            int.tryParse(rawCount?.toString() ?? '') ?? totalProductCount;
 
         products.addAll(items.map((item) => ProductMasterModel.fromJson(item)));
         final next = pageData is Map ? pageData['next'] : null;
-        hasNextPage = items.isNotEmpty &&
+        hasNextPage =
+            items.isNotEmpty &&
             (next != null ||
                 (totalProductCount != null
                     ? products.length < totalProductCount!
@@ -74,28 +75,45 @@ class ProductStockService {
     int pageSize = 10,
     String? search,
   }) async {
+    final stockLevels = <BatchStockLevelModel>[];
     try {
-      final queryParams = <String, dynamic>{
-        'page': page,
-        'page_size': pageSize,
-      };
-      if (search != null && search.isNotEmpty) {
-        queryParams['search'] = search;
+      var currentPage = page;
+      var hasNextPage = true;
+
+      while (hasNextPage) {
+        final queryParams = <String, dynamic>{
+          'page': currentPage,
+          'page_size': pageSize,
+        };
+        if (search != null && search.isNotEmpty) {
+          queryParams['search'] = search;
+        }
+
+        final response = await _dioClient.dio.get(
+          Endpoints.stockLevels(),
+          queryParameters: queryParams,
+        );
+
+        final data = response.data;
+        final nestedData = data is Map ? data['data'] : null;
+        final pageData = nestedData is Map ? nestedData : data;
+        final rawItems = pageData is Map
+            ? (pageData['results'] ?? pageData['data'] ?? const [])
+            : pageData;
+        final items = rawItems is List ? rawItems : const [];
+
+        stockLevels.addAll(
+          items.map((item) => BatchStockLevelModel.fromJson(item)),
+        );
+        final next = pageData is Map ? pageData['next'] : null;
+        hasNextPage =
+            items.isNotEmpty && (next != null || items.length >= pageSize);
+        currentPage++;
       }
 
-      final response = await _dioClient.dio.get(
-        Endpoints.stockLevels(),
-        queryParameters: queryParams,
-      );
-
-      final data = response.data;
-      final List items = data is Map && data.containsKey('data')
-          ? data['data']
-          : (data is Map && data.containsKey('results') ? data['results'] : (data is List ? data : []));
-
-      return items.map((e) => BatchStockLevelModel.fromJson(e)).toList();
+      return stockLevels;
     } catch (e) {
-      return [];
+      return stockLevels;
     }
   }
 
@@ -105,7 +123,9 @@ class ProductStockService {
       final data = response.data;
       final List items = data is Map && data.containsKey('results')
           ? data['results']
-          : (data is Map && data.containsKey('data') ? data['data'] : (data is List ? data : []));
+          : (data is Map && data.containsKey('data')
+                ? data['data']
+                : (data is List ? data : []));
 
       return items.map((e) => LowStockProductModel.fromJson(e)).toList();
     } catch (e) {
@@ -115,11 +135,16 @@ class ProductStockService {
 
   Future<List<BatchStockLevelModel>> getExpiringBatches({int days = 90}) async {
     try {
-      final response = await _dioClient.dio.get('/api/products/expiring/', queryParameters: {'days': days});
+      final response = await _dioClient.dio.get(
+        '/api/products/expiring/',
+        queryParameters: {'days': days},
+      );
       final data = response.data;
       final List items = data is Map && data.containsKey('results')
           ? data['results']
-          : (data is Map && data.containsKey('data') ? data['data'] : (data is List ? data : []));
+          : (data is Map && data.containsKey('data')
+                ? data['data']
+                : (data is List ? data : []));
 
       return items.map((e) => BatchStockLevelModel.fromJson(e)).toList();
     } catch (e) {
@@ -129,11 +154,16 @@ class ProductStockService {
 
   Future<List<StockWarehouseModel>> getWarehouses() async {
     try {
-      final response = await _dioClient.dio.get(Endpoints.listWarehouses(), queryParameters: {'is_active': true});
+      final response = await _dioClient.dio.get(
+        Endpoints.listWarehouses(),
+        queryParameters: {'is_active': true},
+      );
       final data = response.data;
       final List items = data is Map && data.containsKey('data')
           ? data['data']
-          : (data is Map && data.containsKey('results') ? data['results'] : (data is List ? data : []));
+          : (data is Map && data.containsKey('results')
+                ? data['results']
+                : (data is List ? data : []));
 
       return items.map((e) => StockWarehouseModel.fromJson(e)).toList();
     } catch (e) {
@@ -141,21 +171,48 @@ class ProductStockService {
     }
   }
 
-  Future<Map<String, dynamic>> submitAdjustment(Map<String, dynamic> body) async {
-    final response = await _dioClient.dio.post(Endpoints.adjustStock(), data: body);
-    return response.data is Map<String, dynamic> ? response.data : {'message': 'Adjustment successful'};
+  Future<Map<String, dynamic>> submitAdjustment(
+    Map<String, dynamic> body,
+  ) async {
+    final response = await _dioClient.dio.post(
+      Endpoints.adjustStock(),
+      data: body,
+    );
+    return response.data is Map<String, dynamic>
+        ? response.data
+        : {'message': 'Adjustment successful'};
   }
 
-  Future<Map<String, dynamic>> submitRecordMovement(Map<String, dynamic> body) async {
-    final response = await _dioClient.dio.post(Endpoints.recordMovement(), data: body);
-    return response.data is Map<String, dynamic> ? response.data : {'message': 'Movement recorded successful'};
+  Future<Map<String, dynamic>> submitRecordMovement(
+    Map<String, dynamic> body,
+  ) async {
+    final response = await _dioClient.dio.post(
+      Endpoints.recordMovement(),
+      data: body,
+    );
+    return response.data is Map<String, dynamic>
+        ? response.data
+        : {'message': 'Movement recorded successful'};
   }
 
   Future<ProductMasterModel> createProduct(Map<String, dynamic> body) async {
-    final response = await _dioClient.dio.post(Endpoints.listProducts(), data: body);
+    final response = await _dioClient.dio.post(
+      Endpoints.listProducts(),
+      data: body,
+    );
     final data = response.data;
-    final item = data is Map && data.containsKey('data') ? data['data'] : response.data;
+    final item = data is Map && data.containsKey('data')
+        ? data['data']
+        : response.data;
     return ProductMasterModel.fromJson(item);
+  }
+
+  Future<void> updateProduct(int id, Map<String, dynamic> body) async {
+    await _dioClient.dio.patch(Endpoints.productDetail(id), data: body);
+  }
+
+  Future<void> deleteProduct(int id) async {
+    await _dioClient.dio.delete(Endpoints.productDetail(id));
   }
 
   Future<List<CategoryModel>> getCategories() async {
@@ -164,7 +221,9 @@ class ProductStockService {
       final data = response.data;
       final List items = data is Map && data.containsKey('data')
           ? data['data']
-          : (data is Map && data.containsKey('results') ? data['results'] : (data is List ? data : []));
+          : (data is Map && data.containsKey('results')
+                ? data['results']
+                : (data is List ? data : []));
       return items.map((e) => CategoryModel.fromJson(e)).toList();
     } catch (e) {
       try {
@@ -172,7 +231,9 @@ class ProductStockService {
         final data = response.data;
         final List items = data is Map && data.containsKey('data')
             ? data['data']
-            : (data is Map && data.containsKey('results') ? data['results'] : (data is List ? data : []));
+            : (data is Map && data.containsKey('results')
+                  ? data['results']
+                  : (data is List ? data : []));
         return items.map((e) => CategoryModel.fromJson(e)).toList();
       } catch (_) {
         return [];

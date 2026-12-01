@@ -1,5 +1,5 @@
 import 'dart:developer';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../common_wigdets/loading_indicators.dart';
 import '../constants/app_assets/assets_lottie.dart';
 import 'navigation_service.dart';

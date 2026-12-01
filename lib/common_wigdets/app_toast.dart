@@ -1,5 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:get/get.dart';
+import '../constants/app_colors.dart';
 
 class AppToast {
   AppToast._();
@@ -72,7 +73,7 @@ class AppToast {
     _show(
       message: message,
       icon: Icons.check,
-      gradient: const [Color(0xFF5B9CFF), Color(0xFF3C74D8)],
+      gradient: const [AppColors.primaryLight, AppColors.primary],
     );
   }
 

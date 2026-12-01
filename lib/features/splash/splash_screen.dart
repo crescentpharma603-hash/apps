@@ -1,7 +1,8 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:get/get.dart';
 import '../../helpers/di.dart';
 import '../../networks/dio/dio.dart';
+import '../../constants/app_colors.dart';
 import '../../constants/app_constants.dart';
 import '../../route/app_pages.dart';
 
@@ -36,23 +37,23 @@ class _SplashScreenState extends State<SplashScreen> {
   @override
   Widget build(BuildContext context) {
     return const Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.background,
       body: Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.rocket_launch, size: 100, color: Colors.deepPurple),
+            Icon(Icons.rocket_launch, size: 100, color: AppColors.primary),
             SizedBox(height: 24),
             Text(
-              'Marketing App',
+              'Crescent Pharma',
               style: TextStyle(
                 fontSize: 28,
                 fontWeight: FontWeight.bold,
-                color: Colors.deepPurple,
+                color: AppColors.textDark,
               ),
             ),
             SizedBox(height: 16),
-            CircularProgressIndicator(),
+            CircularProgressIndicator(color: AppColors.primary),
           ],
         ),
       ),

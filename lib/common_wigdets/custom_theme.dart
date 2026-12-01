@@ -1,5 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
+import '../constants/app_colors.dart';
 import '../helpers/di.dart';
 
 class CustomThemeProvider extends ChangeNotifier {
@@ -25,24 +26,40 @@ class CustomThemeProvider extends ChangeNotifier {
     await appData.write('isDarkMode', _isDarkMode);
   }
 
-  // 🔹 Define light theme
+  // 🔹 Define light theme (CrescentPharma Website Emerald Teal)
   final ThemeData light = ThemeData(
     brightness: Brightness.light,
-    primaryColor: const Color(0xFFBA68C8), // Light Purple
-    scaffoldBackgroundColor: Colors.white,
+    primaryColor: AppColors.primary,
+    scaffoldBackgroundColor: AppColors.background,
+    colorScheme: ColorScheme.fromSeed(
+      seedColor: AppColors.primary,
+      primary: AppColors.primary,
+      secondary: AppColors.primaryLight,
+      surface: AppColors.surface,
+      brightness: Brightness.light,
+    ),
     appBarTheme: const AppBarTheme(
       backgroundColor: Colors.white,
-      iconTheme: IconThemeData(color: Colors.black),
+      foregroundColor: AppColors.textDark,
+      iconTheme: IconThemeData(color: AppColors.textDark),
     ),
   );
 
-  // 🔹 Define dark theme
+  // 🔹 Define dark theme (CrescentPharma Deep Obsidian Teal)
   final ThemeData dark = ThemeData(
     brightness: Brightness.dark,
-    primaryColor: const Color(0xFFBA68C8), // Light Purple
-    scaffoldBackgroundColor: const Color(0xff0E0E0E),
+    primaryColor: AppColors.primaryLight,
+    scaffoldBackgroundColor: AppColors.textDark,
+    colorScheme: ColorScheme.fromSeed(
+      seedColor: AppColors.primaryLight,
+      primary: AppColors.primaryLight,
+      secondary: AppColors.accentGold,
+      surface: const Color(0xFF102E36),
+      brightness: Brightness.dark,
+    ),
     appBarTheme: const AppBarTheme(
-      backgroundColor: Color(0xff0E0E0E),
+      backgroundColor: AppColors.textDark,
+      foregroundColor: Colors.white,
       iconTheme: IconThemeData(color: Colors.white),
     ),
   );

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 // -- MODELS --
 
@@ -104,8 +104,8 @@ class MarketingProvider extends ChangeNotifier {
   }
 
   // ✅ ENHANCED: Track attendance per shift
-  Map<int, int?> _shiftAttendanceIds = {}; // shift number -> attendance ID
-  Map<int, bool> _shiftCheckedInStatus = {}; // shift number -> checked in status
+  final Map<int, int?> _shiftAttendanceIds = {}; // shift number -> attendance ID
+  final Map<int, bool> _shiftCheckedInStatus = {}; // shift number -> checked in status
 
   // Get attendance ID for specific shift
   int? getAttendanceIdForShift(int shiftNumber) => _shiftAttendanceIds[shiftNumber];

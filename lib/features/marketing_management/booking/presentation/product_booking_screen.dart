@@ -1,5 +1,5 @@
 ﻿import 'dart:async';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_easyloading/flutter_easyloading.dart';
 import '../../../../networks/api_acess.dart';
 import '../../../../common_wigdets/app_toast.dart';
@@ -528,7 +528,7 @@ class _ProductBookingScreenState extends State<ProductBookingScreen> {
           _selectedWarehouse = warehouses.first;
         }
         return DropdownButtonFormField<WarehouseModel>(
-          value: _selectedWarehouse,
+          initialValue: _selectedWarehouse,
           decoration: const InputDecoration(
             labelText: 'Delivery Branch',
             border: OutlineInputBorder(),
@@ -684,7 +684,7 @@ class _ProductBookingScreenState extends State<ProductBookingScreen> {
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
               itemCount: _cartItems.length,
-              separatorBuilder: (_, __) => const Divider(height: 1),
+              separatorBuilder: (_, _) => const Divider(height: 1),
               itemBuilder: (context, index) {
                 final item = _cartItems[index];
                 return ListTile(
@@ -740,7 +740,7 @@ class _ProductBookingScreenState extends State<ProductBookingScreen> {
 
   Widget _buildPaymentMethodDropdown() {
     return DropdownButtonFormField<String>(
-      value: _paymentMethod,
+      initialValue: _paymentMethod,
       decoration: const InputDecoration(
         labelText: 'Payment Method',
         border: OutlineInputBorder(),
@@ -797,7 +797,7 @@ class _ProductBookingScreenState extends State<ProductBookingScreen> {
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
               itemCount: bookings.length,
-              separatorBuilder: (_, __) => const Divider(height: 1),
+              separatorBuilder: (_, _) => const Divider(height: 1),
               itemBuilder: (context, index) {
                 final b = bookings[index];
                 return Dismissible(

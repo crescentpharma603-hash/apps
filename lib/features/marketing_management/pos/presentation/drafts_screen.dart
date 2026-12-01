@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+﻿import 'package:material_ui/material_ui.dart';
 import 'package:flutter_easyloading/flutter_easyloading.dart';
 import 'package:marketing_apps/features/marketing_management/pos/presentation/pos_screen.dart';
 import '../../../../networks/api_acess.dart';
@@ -127,7 +127,7 @@ class _DraftsScreenState extends State<DraftsScreen> {
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                       decoration: BoxDecoration(
-                        color: draft.statusColor.withOpacity(0.1),
+                        color: draft.statusColor.withValues(alpha: 0.1),
                         borderRadius: BorderRadius.circular(12),
                         border: Border.all(color: draft.statusColor),
                       ),

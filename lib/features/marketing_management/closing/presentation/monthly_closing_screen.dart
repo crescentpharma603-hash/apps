@@ -1,5 +1,7 @@
-﻿import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_easyloading/flutter_easyloading.dart';
+import 'package:intl/intl.dart';
+import '../../../../constants/app_colors.dart';
 import '../../../../networks/api_acess.dart';
 import 'model/closing_model.dart';
 
@@ -13,6 +15,24 @@ class MonthlyClosingScreen extends StatefulWidget {
 class _MonthlyClosingScreenState extends State<MonthlyClosingScreen> {
   late int _selectedMonth;
   late int _selectedYear;
+
+  bool _isCustomRange = false;
+  DateTime? _startDateValue;
+  DateTime? _endDateValue;
+
+  DateTime get _startDate {
+    final now = DateTime.now();
+    return _startDateValue ??= DateTime(now.year, now.month, 1);
+  }
+
+  set _startDate(DateTime value) => _startDateValue = value;
+
+  DateTime get _endDate {
+    final now = DateTime.now();
+    return _endDateValue ??= DateTime(now.year, now.month, now.day);
+  }
+
+  set _endDate(DateTime value) => _endDateValue = value;
 
   bool _isLoading = true;
 
@@ -37,6 +57,8 @@ class _MonthlyClosingScreenState extends State<MonthlyClosingScreen> {
     final now = DateTime.now();
     _selectedMonth = now.month;
     _selectedYear = now.year;
+    _startDate = DateTime(now.year, now.month, 1);
+    _endDate = DateTime(now.year, now.month, now.day);
     _fetchClosing();
   }
 
@@ -49,8 +71,15 @@ class _MonthlyClosingScreenState extends State<MonthlyClosingScreen> {
     setState(() => _isLoading = true);
     EasyLoading.show(status: 'Loading Closing...');
     try {
-      await getMonthlyClosingRx
-          .fetchMonthlyClosing(_selectedMonth, _selectedYear);
+      if (_isCustomRange) {
+        await getMonthlyClosingRx.fetchMonthlyClosingRange(
+          _startDate,
+          _endDate,
+        );
+      } else {
+        await getMonthlyClosingRx
+            .fetchMonthlyClosing(_selectedMonth, _selectedYear);
+      }
     } catch (e) {
       // Error already handled by handleErrorWithReturn
     } finally {
@@ -59,33 +88,153 @@ class _MonthlyClosingScreenState extends State<MonthlyClosingScreen> {
     }
   }
 
+  Future<void> _pickSingleDate({required bool isStart}) async {
+    final now = DateTime.now();
+    final initial = isStart ? _startDate : _endDate;
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(now.year + 2, 12, 31),
+      builder: (context, child) {
+        return Theme(
+          data: Theme.of(context).copyWith(
+            colorScheme: ColorScheme.light(
+              primary: Theme.of(context).primaryColor,
+            ),
+          ),
+          child: child!,
+        );
+      },
+    );
+    if (picked == null) return;
+
+    setState(() {
+      if (isStart) {
+        _startDate = picked;
+        if (_endDate.isBefore(_startDate)) {
+          _endDate = _startDate;
+        }
+      } else {
+        _endDate = picked;
+        if (_startDate.isAfter(_endDate)) {
+          _startDate = _endDate;
+        }
+      }
+    });
+    _fetchClosing();
+  }
+
+  Future<void> _pickDateRange() async {
+    final now = DateTime.now();
+    final picked = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(now.year + 2, 12, 31),
+      initialDateRange: DateTimeRange(start: _startDate, end: _endDate),
+      builder: (context, child) {
+        return Theme(
+          data: Theme.of(context).copyWith(
+            colorScheme: ColorScheme.light(
+              primary: Theme.of(context).primaryColor,
+            ),
+          ),
+          child: child!,
+        );
+      },
+    );
+    if (picked == null) return;
+
+    setState(() {
+      _startDate = picked.start;
+      _endDate = picked.end;
+    });
+    _fetchClosing();
+  }
+
   @override
   Widget build(BuildContext context) {
+    final primaryColor = Theme.of(context).primaryColor;
+
     return Scaffold(
+      backgroundColor: AppColors.background,
       appBar: AppBar(
-        title: const Text('Monthly Closing Sheet'),
-        backgroundColor: Theme.of(context).primaryColor,
+        title: const Text(
+          'Monthly Closing Sheet',
+          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+        ),
+        backgroundColor: primaryColor,
         foregroundColor: Colors.white,
+        elevation: 0,
       ),
       body: Column(
         children: [
-          // ── Month / Year Selector ──
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            child: Row(
+          // ── Period Selector Card ──
+          Container(
+            color: AppColors.surface,
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+            child: Column(
               children: [
-                Expanded(
-                  flex: 3,
-                  child: _buildMonthDropdown(),
+                // Mode Toggle: Calendar Month vs Custom Closing Dates
+                Container(
+                  padding: const EdgeInsets.all(3),
+                  decoration: BoxDecoration(
+                    color: AppColors.background,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: _buildModeTab(
+                          label: 'By Month',
+                          icon: Icons.calendar_month_outlined,
+                          selected: !_isCustomRange,
+                          primaryColor: primaryColor,
+                          onTap: () {
+                            if (!_isCustomRange) return;
+                            setState(() => _isCustomRange = false);
+                            _fetchClosing();
+                          },
+                        ),
+                      ),
+                      Expanded(
+                        child: _buildModeTab(
+                          label: 'Custom Dates',
+                          icon: Icons.date_range_outlined,
+                          selected: _isCustomRange,
+                          primaryColor: primaryColor,
+                          onTap: () {
+                            if (_isCustomRange) return;
+                            setState(() => _isCustomRange = true);
+                            _fetchClosing();
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-                const SizedBox(width: 8),
-                Expanded(
-                  flex: 2,
-                  child: _buildYearDropdown(),
-                ),
+                const SizedBox(height: 10),
+                if (!_isCustomRange)
+                  Row(
+                    children: [
+                      Expanded(
+                        flex: 3,
+                        child: _buildMonthDropdown(),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        flex: 2,
+                        child: _buildYearDropdown(),
+                      ),
+                    ],
+                  )
+                else
+                  _buildCustomRangeSelector(primaryColor),
               ],
             ),
           ),
+          const Divider(height: 1, color: AppColors.border),
           // ── Content ──
           Expanded(
             child: _isLoading
@@ -99,7 +248,7 @@ class _MonthlyClosingScreenState extends State<MonthlyClosingScreen> {
                           return const Center(
                             child: Text(
                               'Failed to load closing data.\n'
-                              'Please try again or select another month.',
+                              'Please try again or select another period.',
                               textAlign: TextAlign.center,
                             ),
                           );
@@ -109,7 +258,7 @@ class _MonthlyClosingScreenState extends State<MonthlyClosingScreen> {
                             data.summary == null ||
                             data.period == null) {
                           return const Center(
-                            child: Text('No data found for the selected month.'),
+                            child: Text('No data found for the selected period.'),
                           );
                         }
                         return _buildContent(data);
@@ -118,6 +267,138 @@ class _MonthlyClosingScreenState extends State<MonthlyClosingScreen> {
                   ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildModeTab({
+    required String label,
+    required IconData icon,
+    required bool selected,
+    required Color primaryColor,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 7),
+        decoration: BoxDecoration(
+          color: selected ? primaryColor : Colors.transparent,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              icon,
+              size: 15,
+              color: selected ? Colors.white : AppColors.textMuted,
+            ),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: selected ? Colors.white : AppColors.textDark,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCustomRangeSelector(Color primaryColor) {
+    final fmt = DateFormat('dd MMM yyyy');
+    return Row(
+      children: [
+        Expanded(
+          child: _buildDateButton(
+            label: 'From Date',
+            value: fmt.format(_startDate),
+            primaryColor: primaryColor,
+            onTap: () => _pickSingleDate(isStart: true),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: _buildDateButton(
+            label: 'To Date',
+            value: fmt.format(_endDate),
+            primaryColor: primaryColor,
+            onTap: () => _pickSingleDate(isStart: false),
+          ),
+        ),
+        const SizedBox(width: 8),
+        InkWell(
+          onTap: _pickDateRange,
+          borderRadius: BorderRadius.circular(10),
+          child: Container(
+            padding: const EdgeInsets.all(11),
+            decoration: BoxDecoration(
+              color: AppColors.mintTint,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: primaryColor.withValues(alpha: 0.3),
+              ),
+            ),
+            child: Icon(Icons.date_range, size: 20, color: primaryColor),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildDateButton({
+    required String label,
+    required String value,
+    required Color primaryColor,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(10),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+        decoration: BoxDecoration(
+          color: AppColors.background,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: AppColors.border),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              label,
+              style: const TextStyle(
+                fontSize: 10.5,
+                color: AppColors.textMuted,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Row(
+              children: [
+                Icon(Icons.calendar_today, size: 12.5, color: primaryColor),
+                const SizedBox(width: 5),
+                Expanded(
+                  child: Text(
+                    value,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textDark,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -169,42 +450,56 @@ class _MonthlyClosingScreenState extends State<MonthlyClosingScreen> {
     final totalSales = summary.totalMonthlySales ?? '0';
     final totalCollections = summary.totalMonthlyCollections ?? '0';
     final totalDue = summary.totalMarketDue ?? '0';
+    final periodLabel = period?.rangeLabel ??
+        '${period?.monthName ?? ''} ${period?.year ?? ''}'.trim();
 
     return Container(
-      padding: const EdgeInsets.all(20),
-      color: Theme.of(context).primaryColor.withValues(alpha: 0.1),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      color: AppColors.mintTint,
       child: Column(
         children: [
           Text(
             'Closing for: ${mpo?.name ?? 'MPO'} (${mpo?.employeeId ?? ''})',
             style: const TextStyle(
-              fontSize: 18,
+              fontSize: 16,
               fontWeight: FontWeight.bold,
+              color: AppColors.textDark,
             ),
+            textAlign: TextAlign.center,
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 3),
           Text(
-            '${mpo?.territory ?? ''} • ${period?.monthName ?? ''} ${period?.year ?? ''}',
-            style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
+            '${mpo?.territory ?? ''} • $periodLabel',
+            style: const TextStyle(color: AppColors.textMuted, fontSize: 12.5),
+            textAlign: TextAlign.center,
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
             children: [
-              _buildSummaryBox('Total Sales', '৳$totalSales', Colors.blue),
-              _buildSummaryBox(
-                'Total Collections',
-                '৳$totalCollections',
-                Colors.green,
+              Expanded(
+                child: _buildSummaryBox(
+                  'Total Sales',
+                  '৳$totalSales',
+                  AppColors.primary,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _buildSummaryBox(
+                  'Total Collections',
+                  '৳$totalCollections',
+                  AppColors.success,
+                ),
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
           Text(
             'Remaining Dues: ৳$totalDue',
             style: const TextStyle(
-              color: Colors.redAccent,
+              color: AppColors.error,
               fontWeight: FontWeight.bold,
+              fontSize: 13.5,
             ),
           ),
         ],
@@ -351,7 +646,7 @@ class _MonthlyClosingScreenState extends State<MonthlyClosingScreen> {
                       ),
                     ),
                   );
-                }).toList()
+                })
               else
                 const Padding(
                   padding: EdgeInsets.all(16),
@@ -440,7 +735,7 @@ class _MonthlyClosingScreenState extends State<MonthlyClosingScreen> {
                       ),
                     ),
                   );
-                }).toList()
+                })
               else
                 const Padding(
                   padding: EdgeInsets.all(16),
@@ -468,7 +763,7 @@ class _MonthlyClosingScreenState extends State<MonthlyClosingScreen> {
 
   Widget _buildMonthDropdown() {
     return DropdownButtonFormField<int>(
-      value: _selectedMonth,
+      initialValue: _selectedMonth,
       isDense: true,  // ✅ ADD THIS
       decoration: const InputDecoration(
         labelText: 'Month',
@@ -494,7 +789,7 @@ class _MonthlyClosingScreenState extends State<MonthlyClosingScreen> {
 
   Widget _buildYearDropdown() {
     return DropdownButtonFormField<int>(
-      value: _selectedYear,
+      initialValue: _selectedYear,
       isDense: true,  // ✅ ADD THIS
       decoration: const InputDecoration(
         labelText: 'Year',

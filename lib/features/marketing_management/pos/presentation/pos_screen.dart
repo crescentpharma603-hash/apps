@@ -1,10 +1,11 @@
 import 'dart:async';
 import 'package:dio/dio.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_easyloading/flutter_easyloading.dart';
 import 'package:intl/intl.dart';
 import '../../../../networks/api_acess.dart';
 import '../../../../common_wigdets/app_toast.dart';
+import '../../../../constants/app_colors.dart';
 import '../../../../helpers/toast.dart';
 import 'model/pos_models.dart';
 // ✅ ADD THIS EXPLICIT IMPORT with alias to avoid conflict
@@ -370,7 +371,7 @@ class _PosScreenState extends State<PosScreen> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Qty: ৳{item.quantity} × \৳${item.unitPrice.toStringAsFixed(2)}',
+                    'Qty: ${item.quantity} × ৳${item.unitPrice.toStringAsFixed(2)}',
                     style: TextStyle(color: Colors.grey.shade600, fontSize: 12),
                   ),
                 ],
@@ -405,9 +406,11 @@ class _PosScreenState extends State<PosScreen> {
                 return Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: Colors.blue.shade50,
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: Colors.blue.shade200),
+                    color: AppColors.mintTint,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: AppColors.primary.withValues(alpha: 0.25),
+                    ),
                   ),
                   child: Column(
                     children: [
@@ -418,14 +421,14 @@ class _PosScreenState extends State<PosScreen> {
                       _previewRow(
                         'Discount:',
                         '-৳${discountAmount.toStringAsFixed(2)}',
-                        color: Colors.red,
+                        color: AppColors.error,
                       ),
                       const Divider(),
                       _previewRow(
                         'Final:',
                         '৳${finalAmount.toStringAsFixed(2)}',
                         bold: true,
-                        color: Colors.green,
+                        color: AppColors.primary,
                       ),
                     ],
                   ),
@@ -580,9 +583,12 @@ class _PosScreenState extends State<PosScreen> {
             _availableStock = stockLevels;
             _isLoadingStock = false;
 
-            // Auto-select first available stock
+            // Auto-select first stock with available quantity (hidden from UI)
             if (_availableStock.isNotEmpty) {
-              _selectedStock = _availableStock.first;
+              _selectedStock = _availableStock.firstWhereOrNull(
+                    (s) => (s.availableQuantity ?? 0) > 0,
+                  ) ??
+                  _availableStock.first;
               _batchController.text = _selectedStock?.batchNumber ?? '';
               _selectedWarehouse = _selectedStock?.warehouse;
             }
@@ -648,7 +654,7 @@ class _PosScreenState extends State<PosScreen> {
     });
 
     AppToast.success(
-      'Added to cart (${_priceType}: ৳${_cartItems.last.unitPrice.toStringAsFixed(2)})',
+      'Added to cart ($_priceType: ৳${_cartItems.last.unitPrice.toStringAsFixed(2)})',
     );
   }
 
@@ -876,7 +882,7 @@ class _PosScreenState extends State<PosScreen> {
             borderRadius: BorderRadius.circular(16),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withOpacity(0.2),
+                color: Colors.black.withValues(alpha: 0.2),
                 blurRadius: 20,
                 offset: const Offset(0, 10),
               ),
@@ -894,56 +900,59 @@ class _PosScreenState extends State<PosScreen> {
                     children: [
                       // Success icon
                       Container(
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: Colors.green.shade50,
+                        padding: const EdgeInsets.all(12),
+                        decoration: const BoxDecoration(
+                          color: AppColors.mintTint,
                           shape: BoxShape.circle,
                         ),
-                        child: Icon(
+                        child: const Icon(
                           Icons.check_circle,
-                          color: Colors.green.shade700,
-                          size: 56,
+                          color: AppColors.primary,
+                          size: 44,
                         ),
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 10),
 
                       const Text(
                         'Invoice Generated!',
                         style: TextStyle(
-                          fontSize: 20,
+                          fontSize: 18,
                           fontWeight: FontWeight.bold,
-                          color: Colors.green,
+                          color: AppColors.primaryDark,
                         ),
                       ),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 6),
 
                       // Invoice number chip
                       Container(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 6,
+                          horizontal: 14,
+                          vertical: 5,
                         ),
                         decoration: BoxDecoration(
-                          color: Colors.grey.shade100,
+                          color: AppColors.background,
                           borderRadius: BorderRadius.circular(20),
+                          border: Border.all(color: AppColors.border),
                         ),
                         child: Text(
                           order.orderNumber ?? 'N/A',
                           style: const TextStyle(
-                            fontSize: 14,
+                            fontSize: 13,
                             fontWeight: FontWeight.bold,
                             fontFamily: 'monospace',
+                            color: AppColors.textDark,
                           ),
                         ),
                       ),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 12),
 
                       // Customer & Date info
                       Container(
-                        padding: const EdgeInsets.all(12),
+                        padding: const EdgeInsets.all(10),
                         decoration: BoxDecoration(
-                          color: Colors.grey.shade50,
-                          borderRadius: BorderRadius.circular(8),
+                          color: AppColors.background,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: AppColors.border),
                         ),
                         child: Column(
                           children: [
@@ -951,14 +960,14 @@ class _PosScreenState extends State<PosScreen> {
                               'Customer',
                               order.customer?.name ?? 'N/A',
                             ),
-                            const SizedBox(height: 4),
+                            const SizedBox(height: 2),
                             _receiptInfoRow('Date', order.orderDate ?? 'Today'),
-                            const SizedBox(height: 4),
+                            const SizedBox(height: 2),
                             _receiptInfoRow(
                               'Payment',
                               order.paymentMethod ?? 'N/A',
                             ),
-                            const SizedBox(height: 4),
+                            const SizedBox(height: 2),
                             _receiptInfoRow(
                               'Items',
                               '${order.itemsCount ?? 0} products',
@@ -966,48 +975,51 @@ class _PosScreenState extends State<PosScreen> {
                           ],
                         ),
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 10),
 
                       // Financial breakdown
                       Container(
-                        padding: const EdgeInsets.all(12),
+                        padding: const EdgeInsets.all(10),
                         decoration: BoxDecoration(
-                          color: Colors.blue.shade50,
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: Colors.blue.shade100),
+                          color: AppColors.mintTint,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: AppColors.primary.withValues(alpha: 0.25),
+                          ),
                         ),
                         child: Column(
                           children: [
                             _receiptFinancialRow('Subtotal', order.subtotal),
-                            const SizedBox(height: 4),
+                            const SizedBox(height: 2),
                             _receiptFinancialRow(
-                              'Discount (${_orderDiscountPercentage}%)',
+                              'Discount ($_orderDiscountPercentage%)',
                               '-৳${_orderDiscountAmount.toStringAsFixed(2)}',
-                              color: Colors.red,
+                              color: AppColors.error,
                             ),
-                            const SizedBox(height: 4),
+                            const SizedBox(height: 2),
                             _receiptFinancialRow(
                               'VAT',
                               order.taxAmount ?? '0.00',
-                              color: Colors.blue,
+                              color: AppColors.primary,
                             ),
-                            const Divider(height: 16),
+                            const Divider(height: 14),
                             Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
                                 const Text(
                                   'Total',
                                   style: TextStyle(
-                                    fontSize: 16,
+                                    fontSize: 15,
                                     fontWeight: FontWeight.bold,
+                                    color: AppColors.textDark,
                                   ),
                                 ),
                                 Text(
                                   '৳${order.totalAmount ?? '0.00'}',
-                                  style: TextStyle(
-                                    fontSize: 18,
+                                  style: const TextStyle(
+                                    fontSize: 17,
                                     fontWeight: FontWeight.bold,
-                                    color: Colors.green.shade700,
+                                    color: AppColors.primary,
                                   ),
                                 ),
                               ],
@@ -1022,9 +1034,9 @@ class _PosScreenState extends State<PosScreen> {
 
               // ✅ Fixed action buttons at bottom
               Container(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: Colors.grey.shade50,
+                  color: AppColors.background,
                   borderRadius: const BorderRadius.only(
                     bottomLeft: Radius.circular(16),
                     bottomRight: Radius.circular(16),
@@ -1048,22 +1060,22 @@ class _PosScreenState extends State<PosScreen> {
                             customer: _selectedCustomer,
                           );
                         },
-                        icon: const Icon(Icons.picture_as_pdf, size: 20),
+                        icon: const Icon(Icons.picture_as_pdf, size: 18),
                         label: const Text(
                           'Download Invoice (PDF)',
                           style: TextStyle(
                             fontWeight: FontWeight.bold,
-                            fontSize: 15,
+                            fontSize: 14,
                           ),
                         ),
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.green.shade700,
+                          backgroundColor: AppColors.primaryDark,
                           foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          padding: const EdgeInsets.symmetric(vertical: 12),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(10),
                           ),
-                          elevation: 2,
+                          elevation: 0,
                         ),
                       ),
                     ),
@@ -1117,14 +1129,21 @@ class _PosScreenState extends State<PosScreen> {
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             label,
             style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
           ),
-          Text(
-            value,
-            style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              value,
+              textAlign: TextAlign.end,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+            ),
           ),
         ],
       ),
@@ -1137,11 +1156,19 @@ class _PosScreenState extends State<PosScreen> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label, style: const TextStyle(fontSize: 14)),
+          Expanded(
+            child: Text(
+              label,
+              style: const TextStyle(fontSize: 14),
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          const SizedBox(width: 12),
           Text(
             value != null && value.isNotEmpty
                 ? (value.startsWith('৳') ? value : '৳$value')
-                : '\৳0.00',
+                : '৳0.00',
+            textAlign: TextAlign.end,
             style: TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w600,
@@ -1179,20 +1206,103 @@ class _PosScreenState extends State<PosScreen> {
 
   // ───────────────────── Build UI ─────────────────────
 
+  InputDecoration _posInputDecoration({
+    required String label,
+    String? hint,
+    IconData? prefixIcon,
+    Widget? suffixIcon,
+  }) {
+    final primaryColor = Theme.of(context).primaryColor;
+    return InputDecoration(
+      labelText: label,
+      hintText: hint,
+      isDense: true,
+      filled: true,
+      fillColor: AppColors.background,
+      labelStyle: const TextStyle(fontSize: 13, color: AppColors.textMuted),
+      hintStyle: const TextStyle(fontSize: 12.5, color: AppColors.c9C9BA6),
+      prefixIcon: prefixIcon != null
+          ? Icon(prefixIcon, size: 18, color: primaryColor)
+          : null,
+      suffixIcon: suffixIcon,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+        borderSide: const BorderSide(color: AppColors.border),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+        borderSide: const BorderSide(color: AppColors.border),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+        borderSide: BorderSide(color: primaryColor, width: 1.5),
+      ),
+    );
+  }
+
+  Widget _posCard({required Widget child, EdgeInsetsGeometry? padding}) {
+    return Container(
+      padding: padding ?? const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.border),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.03),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: child,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final primaryColor = Theme.of(context).primaryColor;
 
     return Scaffold(
+      backgroundColor: AppColors.background,
       appBar: AppBar(
-        title: const Text('POS & Billing'),
+        title: const Text(
+          'POS & Billing',
+          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+        ),
+        centerTitle: false,
+        elevation: 0,
         backgroundColor: primaryColor,
         foregroundColor: Colors.white,
         actions: [
-          IconButton(
-            icon: const Icon(Icons.person_add_alt_1),
-            tooltip: 'Add User',
-            onPressed: _showAddCustomerDialog,
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: TextButton.icon(
+              onPressed: _showAddCustomerDialog,
+              icon: const Icon(
+                Icons.person_add_alt_1,
+                size: 16,
+                color: Colors.white,
+              ),
+              label: const Text(
+                'Add User',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              style: TextButton.styleFrom(
+                backgroundColor: Colors.white.withValues(alpha: 0.16),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              ),
+            ),
           ),
         ],
       ),
@@ -1201,38 +1311,49 @@ class _PosScreenState extends State<PosScreen> {
           await getWarehousesRx.fetchWarehouses();
         },
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 16),
           physics: const AlwaysScrollableScrollPhysics(),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // --- Customer Search ---
-              _buildCustomerSection(),
-              const SizedBox(height: 16),
+              // --- Customer & Payment ---
+              _posCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _buildCustomerSection(),
+                    const SizedBox(height: 10),
+                    _buildPaymentMethodDropdown(),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
 
-              // --- Payment Method ---
-              _buildPaymentMethodDropdown(),
-              const SizedBox(height: 16),
-
-              // --- Warehouse Selection ---
-              // _buildWarehouseDropdown(),
-              const SizedBox(height: 16),
-
-              // --- Product Search ---
-              _buildProductSearch(),
-              const SizedBox(height: 16),
-
-              // --- Quantity / Batch Input ---
-              if (_selectedProduct != null) _buildStockSelector(),
-              const SizedBox(height: 16),
+              // --- Product Search & Stock Selector ---
+              _posCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _buildProductSearch(),
+                    if (_selectedProduct != null) ...[
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 10),
+                        child: Divider(height: 1, color: AppColors.border),
+                      ),
+                      _buildStockSelector(),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
 
               // --- Cart List ---
               _buildCartList(),
-              const SizedBox(height: 16),
+              const SizedBox(height: 10),
 
               // --- Discount Section ---
               _buildDiscountSection(),
-              const SizedBox(height: 16),
+              const SizedBox(height: 10),
 
               // --- Total + Action Buttons ---
               _buildActionButtons(),
@@ -1281,129 +1402,156 @@ class _PosScreenState extends State<PosScreen> {
   }
 
   Widget _buildDiscountSection() {
-    return Card(
-      elevation: 1,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // Header
-            Row(
-              children: [
-                const Icon(Icons.local_offer, color: Colors.orange),
-                const SizedBox(width: 8),
-                const Text(
-                  'Order Discount',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+    final primaryColor = Theme.of(context).primaryColor;
+
+    return _posCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Header
+          Row(
+            children: [
+              Icon(Icons.local_offer_outlined, color: AppColors.accentGold, size: 17),
+              const SizedBox(width: 6),
+              const Text(
+                'Order Discount',
+                style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 13.5,
+                  color: AppColors.textDark,
                 ),
-                const Spacer(),
-                DropdownButtonHideUnderline(
-                  child: DropdownButton<String>(
-                    value: _discountType,
-                    items: const [
-                      DropdownMenuItem(value: 'percentage', child: Text('%')),
-                      DropdownMenuItem(value: 'flat', child: Text('Flat ৳')),
-                    ],
-                    onChanged: (val) {
-                      if (val == null) return;
-                      setState(() {
-                        _discountType = val;
-                        _discountValue = 0.0;
-                        _discountValueController.text = '0';
-                      });
-                    },
+              ),
+              const Spacer(),
+              Container(
+                padding: const EdgeInsets.all(2),
+                decoration: BoxDecoration(
+                  color: AppColors.background,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: AppColors.border),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _discountTypeChip('%', 'percentage', primaryColor),
+                    _discountTypeChip('Flat ৳', 'flat', primaryColor),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+
+          // Discount input
+          TextField(
+            controller: _discountValueController,
+            style: const TextStyle(fontSize: 13.5),
+            decoration: _posInputDecoration(
+              label: _discountType == 'percentage'
+                  ? 'Discount (%)'
+                  : 'Discount Amount (৳)',
+              prefixIcon: _discountType == 'percentage'
+                  ? Icons.percent
+                  : Icons.payments_outlined,
+            ),
+            keyboardType: const TextInputType.numberWithOptions(
+              decimal: true,
+            ),
+            onChanged: (val) {
+              final parsed = double.tryParse(val) ?? 0.0;
+              setState(() => _discountValue = parsed);
+            },
+          ),
+
+          // Show breakdown if cart has items
+          if (_cartItems.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            const Divider(height: 1, color: AppColors.border),
+            const SizedBox(height: 8),
+
+            // Subtotal
+            _breakdownRow(
+              'Subtotal (${_cartItems.length} items)',
+              '৳${_subtotal.toStringAsFixed(2)}',
+            ),
+
+            // Item discounts
+            if (_totalItemDiscount > 0)
+              _breakdownRow(
+                'Item Discounts',
+                '-৳${_totalItemDiscount.toStringAsFixed(2)}',
+                color: AppColors.error,
+              ),
+
+            // Order discount
+            if (_orderDiscountAmount > 0)
+              _breakdownRow(
+                'Order Discount${_discountType == 'percentage' ? ' (${_discountValue.toStringAsFixed(1)}%)' : ''}',
+                '-৳${_orderDiscountAmount.toStringAsFixed(2)}',
+                color: AppColors.error,
+              ),
+
+            // VAT
+            if (_totalVat > 0)
+              _breakdownRow(
+                'VAT',
+                '+৳${_totalVat.toStringAsFixed(2)}',
+                color: primaryColor,
+              ),
+
+            const Divider(height: 14, color: AppColors.border),
+
+            // Grand Total
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text(
+                  'Grand Total',
+                  style: TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.textDark,
+                  ),
+                ),
+                Text(
+                  '৳${_grandTotal.toStringAsFixed(2)}',
+                  style: TextStyle(
+                    fontSize: 16.5,
+                    fontWeight: FontWeight.bold,
+                    color: primaryColor,
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 12),
-
-            // Discount input
-            TextField(
-              controller: _discountValueController,
-              decoration: InputDecoration(
-                labelText: _discountType == 'percentage'
-                    ? 'Discount Percentage'
-                    : 'Discount Amount (৳)',
-                border: const OutlineInputBorder(),
-                prefixIcon: Icon(
-                  _discountType == 'percentage'
-                      ? Icons.percent
-                      : Icons.attach_money,
-                ),
-                helperText: _discountType == 'percentage'
-                    ? 'Applied to subtotal after item discounts'
-                    : 'Flat amount deducted from subtotal',
-              ),
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              onChanged: (val) {
-                final parsed = double.tryParse(val) ?? 0.0;
-                setState(() => _discountValue = parsed);
-              },
-            ),
-
-            // Show breakdown if cart has items
-            if (_cartItems.isNotEmpty) ...[
-              const SizedBox(height: 16),
-              const Divider(),
-              const SizedBox(height: 8),
-
-              // Subtotal
-              _breakdownRow(
-                'Subtotal (${_cartItems.length} items)',
-                '৳${_subtotal.toStringAsFixed(2)}',
-              ),
-
-              // Item discounts
-              if (_totalItemDiscount > 0)
-                _breakdownRow(
-                  'Item Discounts',
-                  '-৳${_totalItemDiscount.toStringAsFixed(2)}',
-                  color: Colors.red,
-                ),
-
-              // Order discount
-              if (_orderDiscountAmount > 0)
-                _breakdownRow(
-                  'Order Discount${_discountType == 'percentage' ? ' (${_discountValue.toStringAsFixed(1)}%)' : ''}',
-                  '-৳${_orderDiscountAmount.toStringAsFixed(2)}',
-                  color: Colors.red,
-                ),
-
-              // VAT
-              if (_totalVat > 0)
-                _breakdownRow(
-                  'VAT',
-                  '+৳${_totalVat.toStringAsFixed(2)}',
-                  color: Colors.blue,
-                ),
-
-              const Divider(height: 16),
-
-              // Grand Total
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text(
-                    'Grand Total',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                  ),
-                  Text(
-                    '৳${_grandTotal.toStringAsFixed(2)}',
-                    style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.green.shade700,
-                    ),
-                  ),
-                ],
-              ),
-            ],
           ],
+        ],
+      ),
+    );
+  }
+
+  Widget _discountTypeChip(String label, String value, Color primaryColor) {
+    final isSelected = _discountType == value;
+    return GestureDetector(
+      onTap: () {
+        if (_discountType == value) return;
+        setState(() {
+          _discountType = value;
+          _discountValue = 0.0;
+          _discountValueController.text = '0';
+        });
+      },
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        decoration: BoxDecoration(
+          color: isSelected ? primaryColor : Colors.transparent,
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w600,
+            color: isSelected ? Colors.white : AppColors.textMuted,
+          ),
         ),
       ),
     );
@@ -1411,20 +1559,20 @@ class _PosScreenState extends State<PosScreen> {
 
   Widget _breakdownRow(String label, String value, {Color? color}) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
+      padding: const EdgeInsets.symmetric(vertical: 2.5),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Text(
             label,
-            style: TextStyle(fontSize: 14, color: Colors.grey.shade700),
+            style: const TextStyle(fontSize: 12.5, color: AppColors.textMuted),
           ),
           Text(
             value,
             style: TextStyle(
-              fontSize: 14,
+              fontSize: 13,
               fontWeight: FontWeight.w600,
-              color: color ?? Colors.black87,
+              color: color ?? AppColors.textDark,
             ),
           ),
         ],
@@ -1443,33 +1591,42 @@ class _PosScreenState extends State<PosScreen> {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            const Text(
-              'Customer',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            Row(
+              children: [
+                Icon(Icons.storefront_outlined, size: 17, color: primaryColor),
+                const SizedBox(width: 6),
+                const Text(
+                  'Customer',
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textDark,
+                  ),
+                ),
+              ],
             ),
             InkWell(
               onTap: _showAddCustomerDialog,
               borderRadius: BorderRadius.circular(8),
               child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 5,
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(
-                  color: primaryColor.withOpacity(0.08),
+                  color: AppColors.mintTint,
                   borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: primaryColor.withOpacity(0.3)),
+                  border: Border.all(
+                    color: primaryColor.withValues(alpha: 0.25),
+                  ),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.person_add_alt_1, size: 16, color: primaryColor),
-                    const SizedBox(width: 5),
+                    Icon(Icons.person_add_alt_1, size: 13.5, color: primaryColor),
+                    const SizedBox(width: 4),
                     Text(
-                      'Add User',
+                      'New Customer',
                       style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.bold,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
                         color: primaryColor,
                       ),
                     ),
@@ -1482,10 +1639,23 @@ class _PosScreenState extends State<PosScreen> {
         const SizedBox(height: 8),
         TextField(
           controller: _customerSearchController,
-          decoration: InputDecoration(
-            labelText: 'Search Customer',
-            prefixIcon: const Icon(Icons.search),
-            border: const OutlineInputBorder(),
+          style: const TextStyle(fontSize: 13.5),
+          decoration: _posInputDecoration(
+            label: 'Search Customer',
+            hint: 'Pharmacy or customer name...',
+            prefixIcon: Icons.search,
+            suffixIcon: _customerSearchController.text.isNotEmpty
+                ? IconButton(
+                    icon: const Icon(Icons.close, size: 16),
+                    onPressed: () {
+                      setState(() {
+                        _selectedCustomer = null;
+                        _customerSearchController.clear();
+                        _showCustomerResults = false;
+                      });
+                    },
+                  )
+                : null,
           ),
           onChanged: (query) {
             if (query.isEmpty) {
@@ -1505,25 +1675,27 @@ class _PosScreenState extends State<PosScreen> {
               final customers = snapshot.data ?? [];
               if (customers.isEmpty) {
                 return Padding(
-                  padding: const EdgeInsets.all(12),
+                  padding: const EdgeInsets.only(top: 8),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text('No customers found.'),
-                      ElevatedButton.icon(
+                      const Text(
+                        'No customers found.',
+                        style: TextStyle(fontSize: 12.5, color: AppColors.textMuted),
+                      ),
+                      TextButton.icon(
                         onPressed: _showAddCustomerDialog,
-                        icon: const Icon(Icons.person_add_alt_1, size: 15),
+                        icon: const Icon(Icons.person_add_alt_1, size: 14),
                         label: const Text('Add User'),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: primaryColor,
-                          foregroundColor: Colors.white,
+                        style: TextButton.styleFrom(
+                          foregroundColor: primaryColor,
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 6,
+                            horizontal: 8,
+                            vertical: 4,
                           ),
                           textStyle: const TextStyle(
                             fontSize: 12,
-                            fontWeight: FontWeight.bold,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
                       ),
@@ -1532,18 +1704,41 @@ class _PosScreenState extends State<PosScreen> {
                 );
               }
               return Container(
-                height: 160,
+                margin: const EdgeInsets.only(top: 6),
+                constraints: const BoxConstraints(maxHeight: 150),
                 decoration: BoxDecoration(
-                  border: Border.all(color: Colors.grey.shade300),
-                  borderRadius: BorderRadius.circular(8),
+                  color: AppColors.surface,
+                  border: Border.all(color: AppColors.border),
+                  borderRadius: BorderRadius.circular(10),
                 ),
-                child: ListView.builder(
+                child: ListView.separated(
+                  shrinkWrap: true,
                   itemCount: customers.length,
+                  separatorBuilder: (_, _) =>
+                      const Divider(height: 1, color: AppColors.border),
                   itemBuilder: (context, index) {
                     final c = customers[index];
                     return ListTile(
-                      title: Text(c.name ?? 'Unknown'),
-                      subtitle: Text(c.phone ?? c.address ?? ''),
+                      dense: true,
+                      visualDensity: VisualDensity.compact,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 2,
+                      ),
+                      title: Text(
+                        c.name ?? 'Unknown',
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      subtitle: Text(
+                        c.phone ?? c.address ?? '',
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          color: AppColors.textMuted,
+                        ),
+                      ),
                       onTap: () => _selectCustomer(c),
                     );
                   },
@@ -1552,28 +1747,41 @@ class _PosScreenState extends State<PosScreen> {
             },
           ),
         if (_selectedCustomer != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
+          Container(
+            margin: const EdgeInsets.only(top: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              color: AppColors.mintTint,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: primaryColor.withValues(alpha: 0.25)),
+            ),
             child: Row(
               children: [
-                const Icon(Icons.check_circle, color: Colors.green, size: 20),
+                Icon(Icons.check_circle, color: primaryColor, size: 16),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'Selected: ${_selectedCustomer!.name ?? 'Unknown'}',
-                    style: const TextStyle(fontWeight: FontWeight.bold),
+                    _selectedCustomer!.name ?? 'Unknown',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 12.5,
+                      color: AppColors.primaryDark,
+                    ),
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
-                IconButton(
-                  icon: const Icon(Icons.clear, color: Colors.red, size: 20),
-                  onPressed: () {
+                InkWell(
+                  onTap: () {
                     setState(() {
                       _selectedCustomer = null;
                       _customerSearchController.clear();
                       _showCustomerResults = false;
                     });
                   },
+                  child: const Padding(
+                    padding: EdgeInsets.all(2),
+                    child: Icon(Icons.close, color: AppColors.error, size: 16),
+                  ),
                 ),
               ],
             ),
@@ -1583,36 +1791,103 @@ class _PosScreenState extends State<PosScreen> {
   }
 
   Widget _buildPaymentMethodDropdown() {
-    return DropdownButtonFormField<String>(
-      value: _paymentMethod,
-      decoration: const InputDecoration(
-        labelText: 'Payment Method',
-        border: OutlineInputBorder(),
-      ),
-      items: [
-        'CASH',
-        'CREDIT',
-        'BKASH',
-      ].map((m) => DropdownMenuItem(value: m, child: Text(m))).toList(),
-      onChanged: (val) => setState(() => _paymentMethod = val!),
+    final primaryColor = Theme.of(context).primaryColor;
+    const methods = ['CASH', 'CREDIT', 'BKASH'];
+
+    return Row(
+      children: [
+        const Text(
+          'Payment',
+          style: TextStyle(
+            fontSize: 12.5,
+            fontWeight: FontWeight.w600,
+            color: AppColors.textMuted,
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Row(
+            children: methods.map((method) {
+              final isSelected = _paymentMethod == method;
+              return Expanded(
+                child: Padding(
+                  padding: EdgeInsets.only(
+                    right: method != methods.last ? 6 : 0,
+                  ),
+                  child: InkWell(
+                    onTap: () => setState(() => _paymentMethod = method),
+                    borderRadius: BorderRadius.circular(8),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(vertical: 7),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: isSelected
+                            ? primaryColor
+                            : AppColors.background,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: isSelected ? primaryColor : AppColors.border,
+                        ),
+                      ),
+                      child: Text(
+                        method,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: isSelected ? Colors.white : AppColors.textDark,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+        ),
+      ],
     );
   }
 
   Widget _buildProductSearch() {
+    final primaryColor = Theme.of(context).primaryColor;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text(
-          'Add Product',
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+        Row(
+          children: [
+            Icon(Icons.medication_outlined, size: 17, color: primaryColor),
+            const SizedBox(width: 6),
+            const Text(
+              'Add Product',
+              style: TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w700,
+                color: AppColors.textDark,
+              ),
+            ),
+          ],
         ),
         const SizedBox(height: 8),
         TextField(
           controller: _productSearchController,
-          decoration: InputDecoration(
-            labelText: 'Search Product',
-            prefixIcon: const Icon(Icons.search),
-            border: const OutlineInputBorder(),
+          style: const TextStyle(fontSize: 13.5),
+          decoration: _posInputDecoration(
+            label: 'Search Product',
+            hint: 'Medicine name or generic...',
+            prefixIcon: Icons.search,
+            suffixIcon: _productSearchController.text.isNotEmpty
+                ? IconButton(
+                    icon: const Icon(Icons.close, size: 16),
+                    onPressed: () {
+                      setState(() {
+                        _productSearchController.clear();
+                        _showProductResults = false;
+                        _selectedProduct = null;
+                      });
+                    },
+                  )
+                : null,
           ),
           onChanged: (query) {
             if (query.isEmpty) {
@@ -1632,25 +1907,48 @@ class _PosScreenState extends State<PosScreen> {
               final products = snapshot.data ?? [];
               if (products.isEmpty) {
                 return const Padding(
-                  padding: EdgeInsets.all(8),
-                  child: Text('No products found.'),
+                  padding: EdgeInsets.only(top: 8),
+                  child: Text(
+                    'No products found.',
+                    style: TextStyle(fontSize: 12.5, color: AppColors.textMuted),
+                  ),
                 );
               }
               return Container(
-                height: 180,
+                margin: const EdgeInsets.only(top: 6),
+                constraints: const BoxConstraints(maxHeight: 165),
                 decoration: BoxDecoration(
-                  border: Border.all(color: Colors.grey.shade300),
-                  borderRadius: BorderRadius.circular(8),
+                  color: AppColors.surface,
+                  border: Border.all(color: AppColors.border),
+                  borderRadius: BorderRadius.circular(10),
                 ),
-                child: ListView.builder(
+                child: ListView.separated(
+                  shrinkWrap: true,
                   itemCount: products.length,
+                  separatorBuilder: (_, _) =>
+                      const Divider(height: 1, color: AppColors.border),
                   itemBuilder: (context, index) {
                     final p = products[index];
                     return ListTile(
-                      title: Text(p.name ?? 'Unknown'),
+                      dense: true,
+                      visualDensity: VisualDensity.compact,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 2,
+                      ),
+                      title: Text(
+                        p.name ?? 'Unknown',
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                       subtitle: Text(
                         '${p.genericName ?? ''} • ৳${p.sellingPrice ?? '0'}',
-                        style: TextStyle(color: Colors.grey.shade600),
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          color: AppColors.textMuted,
+                        ),
                       ),
                       onTap: () => _selectProduct(p),
                     );
@@ -1721,680 +2019,601 @@ class _PosScreenState extends State<PosScreen> {
 
   Widget _buildStockSelector() {
     if (_selectedProduct == null) return const SizedBox.shrink();
+    final primaryColor = Theme.of(context).primaryColor;
 
-    return Card(
-      elevation: 2,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // Product header
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Product info
-            Text(
-              _selectedProduct!.name ?? 'Product',
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-            ),
-            Text(
-              '${_selectedProduct!.genericName ?? ''}'
-              '${_selectedProduct!.unit != null ? ' • ${_selectedProduct!.unit}' : ''}',
-              style: TextStyle(color: Colors.grey.shade600),
-            ),
-            const SizedBox(height: 16),
-
-            // ✅ Price Type Selector
-            const Text(
-              'Price Type',
-              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
-            ),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(
-                  child: InkWell(
-                    onTap: () => setState(() => _priceType = 'TP'),
-                    child: Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: _priceType == 'TP'
-                            ? Theme.of(context).primaryColor.withOpacity(0.1)
-                            : Colors.grey.shade100,
-                        border: Border.all(
-                          color: _priceType == 'TP'
-                              ? Theme.of(context).primaryColor
-                              : Colors.grey.shade300,
-                          width: 2,
-                        ),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Trade Price (TP)',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w600,
-                              fontSize: 13,
-                              color: _priceType == 'TP'
-                                  ? Theme.of(context).primaryColor
-                                  : Colors.grey.shade700,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            '৳${_selectedProduct!.tpPrice ?? '0'}',
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
-                              color: _priceType == 'TP'
-                                  ? Theme.of(context).primaryColor
-                                  : Colors.grey.shade700,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: InkWell(
-                    onTap: () => setState(() => _priceType = 'MRP'),
-                    child: Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: _priceType == 'MRP'
-                            ? Colors.orange.withOpacity(0.1)
-                            : Colors.grey.shade100,
-                        border: Border.all(
-                          color: _priceType == 'MRP'
-                              ? Colors.orange
-                              : Colors.grey.shade300,
-                          width: 2,
-                        ),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'MRP',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w600,
-                              fontSize: 13,
-                              color: _priceType == 'MRP'
-                                  ? Colors.orange.shade700
-                                  : Colors.grey.shade700,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            '৳${_selectedProduct!.mrpPrice ?? '0'}',
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
-                              color: _priceType == 'MRP'
-                                  ? Colors.orange.shade700
-                                  : Colors.grey.shade700,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-
-            // ✅ Stock/Batch Selector
-            // ✅ Stock/Batch Selector
-            if (_isLoadingStock)
-              const Center(child: CircularProgressIndicator())
-            else if (_availableStock.isEmpty)
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: Colors.red.shade50,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: Colors.red.shade200),
-                ),
-                child: Row(
-                  children: [
-                    Icon(Icons.warning, color: Colors.red.shade700, size: 20),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'No stock available for this product',
-                        style: TextStyle(color: Colors.red.shade700),
-                      ),
-                    ),
-                  ],
-                ),
-              )
-            else ...[
-              const Text(
-                'Current Batch & Warehouse',
-                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
-              ),
-              const SizedBox(height: 8),
-
-              // ✅ FIXED: Overflow-safe dropdown
-              DropdownButtonFormField<StockLevelModel>(
-                value: _selectedStock,
-                isExpanded: true, // ✅ Take full width
-                decoration: const InputDecoration(
-                  labelText: 'Batch & Warehouse',
-                  border: OutlineInputBorder(),
-                  contentPadding: EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
-                  ),
-                ),
-                items: _availableStock.map((stock) {
-                  final batchText = stock.batchNumber ?? 'N/A';
-                  final warehouseName = stock.warehouse?.name ?? 'Unknown';
-                  final available = stock.availableQuantity ?? 0;
-
-                  return DropdownMenuItem<StockLevelModel>(
-                    value: stock,
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.inventory_2,
-                          size: 16,
-                          color: available > 0 ? Colors.green : Colors.red,
-                        ),
-                        const SizedBox(width: 8),
-                        // ✅ Use Flexible to prevent overflow
-                        Flexible(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                batchText,
-                                style: const TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              Text(
-                                '$warehouseName • $available units',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  color: Colors.grey.shade600,
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                }).toList(),
-                // ✅ Selected item display (also needs overflow handling)
-                selectedItemBuilder: (context) {
-                  return _availableStock.map((stock) {
-                    final batchText = stock.batchNumber ?? 'N/A';
-                    final available = stock.availableQuantity ?? 0;
-
-                    return Row(
-                      children: [
-                        Icon(
-                          Icons.inventory_2,
-                          size: 16,
-                          color: available > 0 ? Colors.green : Colors.red,
-                        ),
-                        const SizedBox(width: 8),
-                        Flexible(
-                          child: Text(
-                            '$batchText (${available} units)',
-                            style: const TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ],
-                    );
-                  }).toList();
-                },
-                onChanged: (val) {
-                  setState(() {
-                    _selectedStock = val;
-                    _selectedWarehouse = val?.warehouse;
-                  });
-                },
-              ),
-
-              if (_selectedStock != null) ...[
-                const SizedBox(height: 8),
-                Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: Colors.green.shade50,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Icon(
-                            Icons.inventory,
-                            color: Colors.green.shade700,
-                            size: 16,
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            'Available: ${_selectedStock!.availableQuantity ?? 0} units',
-                            style: TextStyle(
-                              color: Colors.green.shade700,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
-                      ),
-                      if (_selectedStock!.expiryDate != null) ...[
-                        const SizedBox(height: 4),
-                        Row(
-                          children: [
-                            Icon(
-                              Icons.calendar_today,
-                              color: Colors.grey.shade600,
-                              size: 14,
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              'Expires: ${_selectedStock!.expiryDate}',
-                              style: TextStyle(
-                                color: Colors.grey.shade700,
-                                fontSize: 11,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ],
-            ],
-            const SizedBox(height: 16),
-
-            // Quantity
-            TextField(
-              controller: _qtyController,
-              decoration: const InputDecoration(
-                labelText: 'Quantity',
-                border: OutlineInputBorder(),
-                prefixIcon: Icon(Icons.format_list_numbered),
-              ),
-              keyboardType: TextInputType.number,
-            ),
-            const SizedBox(height: 16),
-
-            // Add to cart button
-            ElevatedButton(
-              onPressed: (_selectedProduct != null && _selectedStock != null)
-                  ? _addToCart
-                  : null,
-              child: const Text('Add to Cart'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildCartList() {
-    if (_cartItems.isEmpty) {
-      return Container(
-        height: 150,
-        alignment: Alignment.center,
-        child: const Text(
-          'Cart is empty. Search for products above to add items.',
-          style: TextStyle(color: Colors.grey),
-        ),
-      );
-    }
-
-    return Card(
-      elevation: 1,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      child: Padding(
-        padding: const EdgeInsets.all(8),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-              child: Row(
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Icon(Icons.shopping_cart, size: 20),
-                  const SizedBox(width: 8),
                   Text(
-                    'Cart Items (${_cartItems.length})',
+                    _selectedProduct!.name ?? 'Product',
                     style: const TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 16,
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textDark,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '${_selectedProduct!.genericName ?? ''}'
+                    '${_selectedProduct!.unit != null ? ' • ${_selectedProduct!.unit}' : ''}',
+                    style: const TextStyle(
+                      color: AppColors.textMuted,
+                      fontSize: 12,
                     ),
                   ),
                 ],
               ),
             ),
-            const Divider(),
-            ListView.separated(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: _cartItems.length,
-              separatorBuilder: (_, __) => const Divider(height: 1),
-              itemBuilder: (context, index) {
-                final item = _cartItems[index];
-                final hasDiscount = item.discountPercentage > 0;
+            InkWell(
+              onTap: () {
+                setState(() {
+                  _selectedProduct = null;
+                  _productSearchController.clear();
+                });
+              },
+              borderRadius: BorderRadius.circular(12),
+              child: const Padding(
+                padding: EdgeInsets.all(4),
+                child: Icon(Icons.close, size: 17, color: AppColors.textMuted),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
 
-                return ListTile(
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-                  title: Text(
-                    item.product.name ?? 'Unknown',
-                    style: const TextStyle(fontWeight: FontWeight.w600),
+        // Price Type Selector (compact side-by-side pills)
+        Row(
+          children: [
+            Expanded(
+              child: InkWell(
+                onTap: () => setState(() => _priceType = 'TP'),
+                borderRadius: BorderRadius.circular(8),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 7,
                   ),
-                  subtitle: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                  decoration: BoxDecoration(
+                    color: _priceType == 'TP'
+                        ? AppColors.mintTint
+                        : AppColors.background,
+                    border: Border.all(
+                      color: _priceType == 'TP'
+                          ? primaryColor
+                          : AppColors.border,
+                      width: _priceType == 'TP' ? 1.5 : 1,
+                    ),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        'Qty: ${item.quantity} × ৳${item.unitPrice.toStringAsFixed(2)} (${item.priceType}) | Batch: ${item.batchNumber}',
+                        'TP',
                         style: TextStyle(
-                          color: Colors.grey.shade600,
+                          fontWeight: FontWeight.w600,
                           fontSize: 12,
+                          color: _priceType == 'TP'
+                              ? primaryColor
+                              : AppColors.textMuted,
                         ),
                       ),
-                      if (hasDiscount) ...[
-                        const SizedBox(height: 2),
-                        Row(
-                          children: [
-                            Icon(
-                              Icons.local_offer,
-                              size: 12,
-                              color: Colors.red.shade700,
-                            ),
-                            const SizedBox(width: 4),
-                            Text(
-                              '${item.discountPercentage.toStringAsFixed(1)}% off (-৳${item.itemDiscountAmount.toStringAsFixed(2)})',
-                              style: TextStyle(
-                                color: Colors.red.shade700,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          ],
+                      Text(
+                        '৳${_selectedProduct!.tpPrice ?? '0'}',
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.bold,
+                          color: _priceType == 'TP'
+                              ? primaryColor
+                              : AppColors.textDark,
                         ),
-                      ],
-                      if (item.vatPercentage > 0)
-                        Text(
-                          'VAT ${item.vatPercentage}%: +৳${item.vatAmount.toStringAsFixed(2)}',
-                          style: TextStyle(
-                            color: Colors.grey.shade500,
-                            fontSize: 11,
-                          ),
-                        ),
+                      ),
                     ],
                   ),
-                  isThreeLine: true,
-                  trailing: SizedBox(
-                    width: 100,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: InkWell(
+                onTap: () => setState(() => _priceType = 'MRP'),
+                borderRadius: BorderRadius.circular(8),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 7,
+                  ),
+                  decoration: BoxDecoration(
+                    color: _priceType == 'MRP'
+                        ? AppColors.accentGold.withValues(alpha: 0.12)
+                        : AppColors.background,
+                    border: Border.all(
+                      color: _priceType == 'MRP'
+                          ? AppColors.accentGold
+                          : AppColors.border,
+                      width: _priceType == 'MRP' ? 1.5 : 1,
+                    ),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'MRP',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 12,
+                          color: _priceType == 'MRP'
+                              ? AppColors.accentGold
+                              : AppColors.textMuted,
+                        ),
+                      ),
+                      Text(
+                        '৳${_selectedProduct!.mrpPrice ?? '0'}',
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.bold,
+                          color: _priceType == 'MRP'
+                              ? AppColors.accentGold
+                              : AppColors.textDark,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+
+        // Stock availability (Batch & Warehouse auto-selected silently in background)
+        if (_isLoadingStock)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 8),
+            child: Center(
+              child: SizedBox(
+                width: 22,
+                height: 22,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+            ),
+          )
+        else if (_availableStock.isEmpty)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            decoration: BoxDecoration(
+              color: Colors.red.shade50,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: Colors.red.shade200),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.warning_amber_rounded,
+                    color: Colors.red.shade700, size: 17),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'No stock available for this product',
+                    style: TextStyle(color: Colors.red.shade700, fontSize: 12.5),
+                  ),
+                ),
+              ],
+            ),
+          )
+        else if (_selectedStock != null)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              color: AppColors.mintTint,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.inventory_outlined, color: primaryColor, size: 14),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'Available: ${_selectedStock!.availableQuantity ?? 0} units',
+                    style: const TextStyle(
+                      color: AppColors.primaryDark,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        const SizedBox(height: 10),
+
+        // Quantity + Add to cart on a single compact row
+        Row(
+          children: [
+            Expanded(
+              flex: 2,
+              child: TextField(
+                controller: _qtyController,
+                style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+                decoration: _posInputDecoration(
+                  label: 'Qty',
+                  prefixIcon: Icons.tag,
+                ),
+                keyboardType: TextInputType.number,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              flex: 3,
+              child: ElevatedButton.icon(
+                onPressed: (_selectedProduct != null && _selectedStock != null)
+                    ? _addToCart
+                    : null,
+                icon: const Icon(Icons.add_shopping_cart, size: 17),
+                label: const Text(
+                  'Add to Cart',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: primaryColor,
+                  foregroundColor: Colors.white,
+                  disabledBackgroundColor: Colors.grey.shade300,
+                  elevation: 0,
+                  padding: const EdgeInsets.symmetric(vertical: 11),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildCartList() {
+    final primaryColor = Theme.of(context).primaryColor;
+
+    if (_cartItems.isEmpty) {
+      return _posCard(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: const [
+            Icon(
+              Icons.shopping_cart_outlined,
+              size: 18,
+              color: AppColors.textMuted,
+            ),
+            SizedBox(width: 8),
+            Text(
+              'Cart is empty — search products above',
+              style: TextStyle(color: AppColors.textMuted, fontSize: 12.5),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return _posCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.shopping_cart_outlined, size: 17, color: primaryColor),
+              const SizedBox(width: 6),
+              Text(
+                'Cart Items (${_cartItems.length})',
+                style: const TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 13.5,
+                  color: AppColors.textDark,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          const Divider(height: 1, color: AppColors.border),
+          ListView.separated(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: _cartItems.length,
+            separatorBuilder: (_, _) =>
+                const Divider(height: 1, color: AppColors.border),
+            itemBuilder: (context, index) {
+              final item = _cartItems[index];
+              final hasDiscount = item.discountPercentage > 0;
+
+              return Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        Expanded(
+                          child: Text(
+                            item.product.name ?? 'Unknown',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w600,
+                              fontSize: 13,
+                              color: AppColors.textDark,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
                         Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
                           crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
                             if (hasDiscount)
                               Text(
                                 '৳${item.grossAmount.toStringAsFixed(2)}',
-                                style: TextStyle(
+                                style: const TextStyle(
                                   decoration: TextDecoration.lineThrough,
-                                  color: Colors.grey,
-                                  fontSize: 11,
+                                  color: AppColors.textMuted,
+                                  fontSize: 10.5,
                                 ),
                               ),
                             Text(
                               '৳${item.netAmount.toStringAsFixed(2)}',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontWeight: FontWeight.bold,
-                                fontSize: 15,
-                                color: Colors.green,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(width: 4),
-                        Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            InkWell(
-                              onTap: () => _editItemDiscount(index),
-                              child: const Padding(
-                                padding: EdgeInsets.all(4),
-                                child: Icon(
-                                  Icons.edit,
-                                  size: 18,
-                                  color: Colors.blue,
-                                ),
-                              ),
-                            ),
-                            InkWell(
-                              onTap: () => _removeFromCart(index),
-                              child: const Padding(
-                                padding: EdgeInsets.all(4),
-                                child: Icon(
-                                  Icons.delete,
-                                  size: 18,
-                                  color: Colors.red,
-                                ),
+                                fontSize: 13.5,
+                                color: primaryColor,
                               ),
                             ),
                           ],
                         ),
                       ],
                     ),
-                  ),
-                );
-              },
-            ),
-          ],
-        ),
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '${item.quantity} × ৳${item.unitPrice.toStringAsFixed(2)} (${item.priceType})',
+                                style: const TextStyle(
+                                  color: AppColors.textMuted,
+                                  fontSize: 11.5,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              if (hasDiscount)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 2),
+                                  child: Text(
+                                    '${item.discountPercentage.toStringAsFixed(1)}% off (-৳${item.itemDiscountAmount.toStringAsFixed(2)})',
+                                    style: const TextStyle(
+                                      color: AppColors.error,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                ),
+                              if (item.vatPercentage > 0)
+                                Text(
+                                  'VAT ${item.vatPercentage}%: +৳${item.vatAmount.toStringAsFixed(2)}',
+                                  style: const TextStyle(
+                                    color: AppColors.textMuted,
+                                    fontSize: 10.5,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        InkWell(
+                          onTap: () => _editItemDiscount(index),
+                          borderRadius: BorderRadius.circular(6),
+                          child: Container(
+                            padding: const EdgeInsets.all(5),
+                            decoration: BoxDecoration(
+                              color: AppColors.mintTint,
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Icon(
+                              Icons.edit_outlined,
+                              size: 15,
+                              color: primaryColor,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        InkWell(
+                          onTap: () => _removeFromCart(index),
+                          borderRadius: BorderRadius.circular(6),
+                          child: Container(
+                            padding: const EdgeInsets.all(5),
+                            decoration: BoxDecoration(
+                              color: Colors.red.shade50,
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: const Icon(
+                              Icons.delete_outline,
+                              size: 15,
+                              color: AppColors.error,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ],
       ),
     );
   }
 
   Widget _buildActionButtons() {
+    final primaryColor = Theme.of(context).primaryColor;
     final isEnabled = _cartItems.isNotEmpty;
     final canGenerateInvoice = isEnabled && _selectedCustomer != null;
 
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.08),
-            blurRadius: 12,
-            offset: const Offset(0, -4),
-          ),
-        ],
-      ),
-      child: SafeArea(
-        top: false,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // Total summary row
-            if (_cartItems.isNotEmpty)
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 12,
+    return _posCard(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (_cartItems.isNotEmpty)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+              margin: const EdgeInsets.only(bottom: 10),
+              decoration: BoxDecoration(
+                color: AppColors.mintTint,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: primaryColor.withValues(alpha: 0.2),
                 ),
-                margin: const EdgeInsets.only(bottom: 12),
-                decoration: BoxDecoration(
-                  color: Colors.grey.shade50,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: Colors.grey.shade200),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Total Amount',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: Colors.grey.shade600,
-                            fontWeight: FontWeight.w500,
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Total Payable',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: AppColors.textMuted,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      Text(
+                        '৳${_grandTotal.toStringAsFixed(2)}',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          color: primaryColor,
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (_orderDiscountAmount > 0 || _totalItemDiscount > 0)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.red.shade50,
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(color: Colors.red.shade200),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.local_offer_outlined,
+                            size: 12,
+                            color: Colors.red.shade700,
                           ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          '৳${_grandTotal.toStringAsFixed(2)}',
-                          style: TextStyle(
-                            fontSize: 22,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.green.shade700,
-                          ),
-                        ),
-                      ],
-                    ),
-                    if (_orderDiscountAmount > 0 || _totalItemDiscount > 0)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 6,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.red.shade50,
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: Colors.red.shade200),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.local_offer,
-                              size: 14,
+                          const SizedBox(width: 4),
+                          Text(
+                            'Saved ৳${(_orderDiscountAmount + _totalItemDiscount).toStringAsFixed(2)}',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
                               color: Colors.red.shade700,
                             ),
-                            const SizedBox(width: 4),
-                            Text(
-                              'You save ৳${(_orderDiscountAmount + _totalItemDiscount).toStringAsFixed(2)}',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: Colors.red.shade700,
-                              ),
-                            ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
-                  ],
-                ),
+                    ),
+                ],
               ),
-
-            // Action buttons row
-            Row(
-              children: [
-                // Save Draft button
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: isEnabled ? _saveDraft : null,
-                    icon: const Icon(Icons.save_outlined, size: 20),
-                    label: const Text(
-                      'Save Draft',
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: Colors.grey.shade700,
-                      disabledForegroundColor: Colors.grey.shade400,
-                      side: BorderSide(
-                        color: isEnabled
-                            ? Colors.grey.shade400
-                            : Colors.grey.shade300,
-                        width: 1.5,
-                      ),
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-
-                // Generate Invoice button
-                Expanded(
-                  flex: 2,
-                  child: ElevatedButton.icon(
-                    onPressed: canGenerateInvoice ? _generateInvoice : null,
-                    icon: const Icon(Icons.receipt_long, size: 20),
-                    label: const Text(
-                      'Generate Invoice',
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: canGenerateInvoice
-                          ? Theme.of(context).primaryColor
-                          : Colors.grey.shade300,
-                      foregroundColor: Colors.white,
-                      disabledBackgroundColor: Colors.grey.shade300,
-                      disabledForegroundColor: Colors.grey.shade500,
-                      elevation: canGenerateInvoice ? 2 : 0,
-                      shadowColor: Theme.of(
-                        context,
-                      ).primaryColor.withOpacity(0.3),
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
             ),
 
-            // Helper text
-            if (!canGenerateInvoice && _cartItems.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text(
-                  'Select a customer to generate invoice',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: Colors.orange.shade700,
-                    fontStyle: FontStyle.italic,
+          // Action buttons row
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: isEnabled ? _saveDraft : null,
+                  icon: const Icon(Icons.save_outlined, size: 17),
+                  label: const Text(
+                    'Save Draft',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.textDark,
+                    disabledForegroundColor: Colors.grey.shade400,
+                    side: BorderSide(
+                      color: isEnabled ? AppColors.border : Colors.grey.shade300,
+                      width: 1.2,
+                    ),
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
                   ),
                 ),
               ),
-          ],
-        ),
+              const SizedBox(width: 10),
+              Expanded(
+                flex: 2,
+                child: ElevatedButton.icon(
+                  onPressed: canGenerateInvoice ? _generateInvoice : null,
+                  icon: const Icon(Icons.receipt_long, size: 17),
+                  label: const Text(
+                    'Generate Invoice',
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: canGenerateInvoice
+                        ? primaryColor
+                        : Colors.grey.shade300,
+                    foregroundColor: Colors.white,
+                    disabledBackgroundColor: Colors.grey.shade300,
+                    disabledForegroundColor: Colors.grey.shade500,
+                    elevation: 0,
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+
+          if (!canGenerateInvoice && _cartItems.isNotEmpty)
+            const Padding(
+              padding: EdgeInsets.only(top: 6),
+              child: Text(
+                'Select a customer to generate invoice',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  color: AppColors.accentGold,
+                  fontStyle: FontStyle.italic,
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -2697,7 +2916,7 @@ class _AddCustomerDialogState extends State<_AddCustomerDialog> {
 
                       // 5. Customer Type Dropdown
                       DropdownButtonFormField<String>(
-                        value: _selectedCustomerType,
+                        initialValue: _selectedCustomerType,
                         decoration: const InputDecoration(
                           labelText: 'Customer Type *',
                           prefixIcon: Icon(Icons.category_outlined),

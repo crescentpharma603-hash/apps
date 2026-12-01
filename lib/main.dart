@@ -1,10 +1,13 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart' as flutter;
 import 'package:get/get.dart';
 import 'package:get_storage/get_storage.dart';
 import 'package:provider/provider.dart';
 import 'package:flutter_easyloading/flutter_easyloading.dart';
 
 import 'common_wigdets/custom_theme.dart';
+import 'constants/app_colors.dart';
 import 'constants/app_constants.dart';
 import 'provider/marketing_provider.dart';
 import 'route/app_pages.dart';
@@ -39,19 +42,43 @@ class MyApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final customTheme = CustomThemeProvider();
+    final uiTheme = customTheme.currentTheme;
 
     return MultiProvider(
       providers: [
         ChangeNotifierProvider(create: (_) => customTheme),
         ChangeNotifierProvider(create: (_) => MarketingProvider()),
       ],
-      child: GetMaterialApp(
-        title: 'Crescent Pharma',
-        debugShowCheckedModeBanner: false,
-        theme: customTheme.currentTheme,
-        initialRoute: initialRoute,
-        getPages: AppPages.routes,
-        builder: EasyLoading.init(),
+      child: Theme(
+        data: uiTheme,
+        child: GetMaterialApp(
+          title: 'Crescent Pharma',
+          debugShowCheckedModeBanner: false,
+          theme: flutter.ThemeData(
+            brightness: uiTheme.brightness,
+            primaryColor: uiTheme.primaryColor,
+            scaffoldBackgroundColor: uiTheme.scaffoldBackgroundColor,
+            colorScheme: flutter.ColorScheme.fromSeed(
+              seedColor: uiTheme.primaryColor,
+              primary: uiTheme.primaryColor,
+              secondary: AppColors.primaryLight,
+              surface: AppColors.surface,
+              brightness: uiTheme.brightness,
+            ),
+            progressIndicatorTheme: flutter.ProgressIndicatorThemeData(
+              color: uiTheme.primaryColor,
+            ),
+            textSelectionTheme: flutter.TextSelectionThemeData(
+              cursorColor: uiTheme.primaryColor,
+              selectionColor: uiTheme.primaryColor.withValues(alpha: 0.2),
+              selectionHandleColor: uiTheme.primaryColor,
+            ),
+          ),
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          initialRoute: initialRoute,
+          getPages: AppPages.routes,
+          builder: EasyLoading.init(),
+        ),
       ),
     );
   }
