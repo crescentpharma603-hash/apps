@@ -4,9 +4,10 @@ import '../../../../helpers/di.dart';
 import '../data/models/product_stock_models.dart';
 import '../data/product_stock_service.dart';
 import 'adjust_stock_screen.dart';
+import 'product_stock_locations_screen.dart';
 import '../../stock_transfer/presentation/stock_transfer_screen.dart';
 
-enum _ProductAction { edit, editStock, delete }
+enum _ProductAction { edit, editStock, stockOut, delete }
 
 class ProductStockMasterScreen extends StatefulWidget {
   const ProductStockMasterScreen({super.key});
@@ -474,7 +475,9 @@ class _ProductStockMasterScreenState extends State<ProductStockMasterScreen>
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Delete Product'),
-        content: Text('Delete "${product.name}"? This cannot be undone.'),
+        content: Text(
+          'Delete product "${product.name}"? To remove inventory only, use Stock Out instead. This cannot be undone.',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
@@ -502,41 +505,37 @@ class _ProductStockMasterScreenState extends State<ProductStockMasterScreen>
     }
   }
 
-  Future<void> _editStock(ProductMasterModel product) async {
+  Future<void> _editStock(
+    ProductMasterModel product, {
+    String initialMovementType = 'ADJUSTMENT',
+  }) async {
     if (_isLoadingStocks) {
       await _fetchStockLevels();
     }
     if (!mounted) return;
 
-    final productStocks = _stockLevels
+    final allProductStocks = _stockLevels
         .where((stock) => stock.product?.id == product.id)
         .toList();
+    final productStocks = initialMovementType == 'OUT'
+        ? allProductStocks.where((stock) => stock.availableQuantity > 0).toList()
+        : allProductStocks;
+    if (initialMovementType == 'OUT' && productStocks.isEmpty) {
+      EasyLoading.showToast('No available stock to remove');
+      return;
+    }
     BatchStockLevelModel? selectedStock;
     if (productStocks.length == 1) {
       selectedStock = productStocks.first;
     } else if (productStocks.length > 1) {
-      selectedStock = await showDialog<BatchStockLevelModel>(
-        context: context,
-        builder: (dialogContext) => SimpleDialog(
-          title: const Text('Select batch to edit'),
-          children: productStocks
-              .map(
-                (stock) => SimpleDialogOption(
-                  onPressed: () => Navigator.pop(dialogContext, stock),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Batch: ${stock.batchNumber}',
-                        style: const TextStyle(fontWeight: FontWeight.bold),
-                      ),
-                      Text('Warehouse: ${stock.warehouse?.name ?? "N/A"}'),
-                      Text('Current stock: ${stock.quantity} ${product.unit}'),
-                    ],
-                  ),
-                ),
-              )
-              .toList(),
+      selectedStock = await Navigator.push<BatchStockLevelModel>(
+        context,
+        MaterialPageRoute(
+          builder: (context) => ProductStockLocationsScreen(
+            product: product,
+            stockLevels: productStocks,
+            movementType: initialMovementType,
+          ),
         ),
       );
       if (selectedStock == null) return;
@@ -549,6 +548,7 @@ class _ProductStockMasterScreenState extends State<ProductStockMasterScreen>
         builder: (context) => AdjustStockScreen(
           initialProduct: product,
           initialStockLevel: selectedStock,
+          initialMovementType: initialMovementType,
         ),
       ),
     );
@@ -853,7 +853,9 @@ class _ProductStockMasterScreenState extends State<ProductStockMasterScreen>
                           await _editProduct(product);
                         } else if (action == _ProductAction.editStock) {
                           await _editStock(product);
-                        } else {
+                        } else if (action == _ProductAction.stockOut) {
+                          await _editStock(product, initialMovementType: 'OUT');
+                        } else if (action == _ProductAction.delete) {
                           await _confirmDeleteProduct(product);
                         }
                       },
@@ -867,8 +869,12 @@ class _ProductStockMasterScreenState extends State<ProductStockMasterScreen>
                           child: Text('Edit Stock'),
                         ),
                         PopupMenuItem(
+                          value: _ProductAction.stockOut,
+                          child: Text('Stock Out'),
+                        ),
+                        PopupMenuItem(
                           value: _ProductAction.delete,
-                          child: Text('Delete'),
+                          child: Text('Delete Product'),
                         ),
                       ],
                     )

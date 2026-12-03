@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_easyloading/flutter_easyloading.dart';
 import '../../../../constants/app_colors.dart';
@@ -9,12 +10,14 @@ class AdjustStockScreen extends StatefulWidget {
   final ProductMasterModel? initialProduct;
   final StockWarehouseModel? initialWarehouse;
   final BatchStockLevelModel? initialStockLevel;
+  final String initialMovementType;
 
   const AdjustStockScreen({
     super.key,
     this.initialProduct,
     this.initialWarehouse,
     this.initialStockLevel,
+    this.initialMovementType = 'ADJUSTMENT',
   });
 
   @override
@@ -83,10 +86,14 @@ class _AdjustStockScreenState extends State<AdjustStockScreen> {
         widget.initialStockLevel?.product ?? widget.initialProduct;
     _selectedWarehouse =
         widget.initialStockLevel?.warehouse ?? widget.initialWarehouse;
+    _selectedMovementType = widget.initialMovementType;
     _batchController.text = widget.initialStockLevel?.batchNumber ?? '';
     if (widget.initialStockLevel != null) {
       _quantityController.text =
-          widget.initialStockLevel!.quantity.toString();
+          (widget.initialMovementType == 'OUT'
+                  ? widget.initialStockLevel!.availableQuantity
+                  : widget.initialStockLevel!.quantity)
+              .toString();
     }
     _loadInitialData();
   }
@@ -552,12 +559,35 @@ class _AdjustStockScreenState extends State<AdjustStockScreen> {
       }
     } catch (e) {
       EasyLoading.dismiss();
-      EasyLoading.showError(e.toString().replaceAll('Exception: ', ''));
+      EasyLoading.showError(_submissionErrorMessage(e));
     } finally {
       if (mounted) {
         setState(() => _isSubmitting = false);
       }
     }
+  }
+
+  String _submissionErrorMessage(Object error) {
+    if (error is DioException) {
+      final responseData = error.response?.data;
+      if (responseData is Map) {
+        final message =
+            responseData['detail'] ??
+            responseData['message'] ??
+            responseData['error'];
+        if (message != null) return message.toString();
+        return responseData.entries
+            .map((entry) => '${entry.key}: ${entry.value}')
+            .join('\n');
+      }
+      if (responseData != null) return responseData.toString();
+
+      final statusCode = error.response?.statusCode;
+      return error.message ??
+          'Request failed${statusCode == null ? '' : ' (HTTP $statusCode)'}.';
+    }
+
+    return error.toString().replaceAll('Exception: ', '');
   }
 
   @override

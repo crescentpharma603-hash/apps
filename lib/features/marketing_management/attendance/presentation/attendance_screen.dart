@@ -8,6 +8,7 @@ import 'package:geolocator/geolocator.dart';
 import '../../../../provider/marketing_provider.dart';
 import '../../../../common_wigdets/app_toast.dart';
 import '../../../../networks/api_acess.dart';
+import '../../tracking/data/tracking_control.dart';
 import './model/attendance_models.dart';
 import 'package:geocoding/geocoding.dart'; // ✅ CORRECT IMPORT
 
@@ -272,6 +273,13 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
       final action = isShiftActive ? 'Checking out...' : 'Checking in...';
       EasyLoading.show(status: action);
 
+      if (!isShiftActive && !await requestTrackingPermissions()) {
+        AppToast.error(
+          'Live tracking permission is required to check in. Tracking will be visible in your device notification.',
+        );
+        return;
+      }
+
       final data = {
         "latitude": position.latitude,
         "longitude": position.longitude,
@@ -291,6 +299,24 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
       EasyLoading.dismiss();
 
       if (response != null && response.id != null) {
+        String? trackingError;
+        final hasAnotherActiveShift = isShiftActive &&
+            (_todayAttendance?.records?.any(
+                  (record) =>
+                      record.shift != shiftNumber &&
+                      record.checkInTime != null &&
+                      record.checkOutTime == null,
+                ) ??
+                false);
+        try {
+          await setGpsTrackingActive(
+            active: !isShiftActive || hasAnotherActiveShift,
+            provider: provider,
+          );
+        } catch (e) {
+          trackingError = e.toString();
+        }
+
         if (isShiftActive) {
           // Checked out
           provider.setAttendanceIdForShift(shiftNumber, null);
@@ -301,6 +327,11 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
           provider.setAttendanceIdForShift(shiftNumber, response.id!);
           provider.setShiftCheckedInStatus(shiftNumber, true);
           AppToast.success('Shift ${shiftNumber == 1 ? "Morning" : "Evening"} - Checked In!');
+        }
+        if (trackingError != null) {
+          AppToast.error(
+            'Attendance was saved, but live tracking could not be updated: $trackingError',
+          );
         }
         _fetchTodayAttendance();
       } else {
@@ -533,6 +564,8 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
               const SizedBox(height: 16),
               _buildGpsStatusCard(primaryColor),
               const SizedBox(height: 16),
+              _buildTrackingDisclosureCard(),
+              const SizedBox(height: 16),
               _buildTodayStatusCard(primaryColor, isCheckedIn, isCompleted, statusText),
               const SizedBox(height: 16),
               _buildMonthlySummaryCard(primaryColor),
@@ -543,6 +576,33 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildTrackingDisclosureCard() {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.blue.shade50,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.blue.shade200),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.info_outline, color: Colors.blue.shade700),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              'Live location tracking starts when you check in and stops after your last active shift is checked out. A visible system indicator or notification appears while it is active.',
+              style: TextStyle(
+                color: Colors.blue.shade900,
+                fontSize: 13,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

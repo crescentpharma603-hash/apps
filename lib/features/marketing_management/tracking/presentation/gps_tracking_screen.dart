@@ -1,19 +1,14 @@
 import 'dart:async';
-import 'dart:io';
 import 'package:material_ui/material_ui.dart';
-import 'package:permission_handler/permission_handler.dart';
 import 'package:provider/provider.dart';
 import 'package:flutter_easyloading/flutter_easyloading.dart';
 import 'package:flutter_map/flutter_map.dart' as flutter_map;
 import 'package:latlong2/latlong.dart' as latlong2;
 import 'package:geolocator/geolocator.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import '../../../../provider/marketing_provider.dart';
 import '../../../../networks/api_acess.dart';
 import '../../../../common_wigdets/app_toast.dart';
-// ✅ REMOVED: Unused import - we use functions from background_location_service.dart
-import '../../../../helpers/di.dart';
-import '../../../../services/background_location_service.dart';
+import '../data/tracking_control.dart';
 
 class GpsTrackingScreen extends StatefulWidget {
   const GpsTrackingScreen({super.key});
@@ -243,60 +238,16 @@ class _GpsTrackingScreenState extends State<GpsTrackingScreen> {
   }
 
   void _toggleTracking(MarketingProvider provider) async {
+    final shouldActivate = !provider.isGpsTrackingActive;
     try {
       EasyLoading.show(
-        status: provider.isGpsTrackingActive ? 'Stopping...' : 'Starting...',
+        status: shouldActivate ? 'Starting...' : 'Stopping...',
       );
 
-      final previousState = provider.isGpsTrackingActive;
-      await postToggleTrackingRx.toggleTracking();
-
-      if (!postToggleTrackingRx.getToggleResult.hasValue) {
-        AppToast.error('Failed to toggle tracking on server');
-        return;
-      }
-
-      final result = postToggleTrackingRx.getToggleResult.value;
-      final bool newState = result['is_tracking_active'] ??
-          result['isGpsTrackingActive'] ??
-          result['isTrackingActive'] ??
-          !previousState;
-
-      if (newState) {
-        final hasPermission = await _checkPermissions();
-        if (!hasPermission) {
-          AppToast.error('Location or notification permissions denied');
-          await postToggleTrackingRx.toggleTracking();
-          return;
-        }
-
-        final serviceStarted = await startBackgroundService();
-        if (!serviceStarted) {
-          AppToast.error(
-            'Failed to start GPS service.\n\n'
-                'Please enable:\n'
-                '• Location access (Allow all the time)\n'
-                '• Background app refresh\n'
-                '• Disable battery optimization for this app',
-          );
-          await postToggleTrackingRx.toggleTracking();
-          return;
-        }
-
-        appData.write('is_gps_tracking_active', true);
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setBool('is_gps_tracking_active', true);
-
-        provider.isGpsTrackingActive = true;
+      await setGpsTrackingActive(active: shouldActivate, provider: provider);
+      if (shouldActivate) {
         AppToast.success('✅ Live GPS Tracking Started');
       } else {
-        await stopBackgroundService();
-
-        appData.write('is_gps_tracking_active', false);
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setBool('is_gps_tracking_active', false);
-
-        provider.isGpsTrackingActive = false;
         AppToast.info('🛑 Live GPS Tracking Stopped');
       }
     } catch (e) {
@@ -304,53 +255,6 @@ class _GpsTrackingScreenState extends State<GpsTrackingScreen> {
     } finally {
       EasyLoading.dismiss();
     }
-  }
-
-  Future<bool> _checkPermissions() async {
-    LocationPermission locationPerm = await Geolocator.checkPermission();
-
-    if (locationPerm == LocationPermission.denied) {
-      locationPerm = await Geolocator.requestPermission();
-    }
-
-    if (locationPerm == LocationPermission.deniedForever) {
-      final opened = await openAppSettings();
-      return opened;
-    }
-
-    if (locationPerm == LocationPermission.denied) {
-      return false;
-    }
-
-    if (Platform.isAndroid) {
-      final alwaysGranted = await Geolocator.requestPermission();
-      if (alwaysGranted != LocationPermission.always) {
-        AppToast.info(
-          'For reliable tracking, choose "Allow all the time" in Location settings',
-        );
-      }
-    }
-
-    if (Platform.isAndroid) {
-      final notifStatus = await Permission.notification.status;
-      if (!notifStatus.isGranted) {
-        final result = await Permission.notification.request();
-        if (!result.isGranted) {
-          AppToast.info(
-            'Notification permission needed for background tracking indicator',
-          );
-        }
-      }
-    }
-
-    final serviceEnabled = await Geolocator.isLocationServiceEnabled();
-    if (!serviceEnabled) {
-      AppToast.error('Please enable Location Services (GPS)');
-      await Geolocator.openLocationSettings();
-      return false;
-    }
-
-    return true;
   }
 
   Future<void> _pickDate() async {
