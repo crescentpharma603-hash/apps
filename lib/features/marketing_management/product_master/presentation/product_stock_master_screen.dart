@@ -4,10 +4,13 @@ import '../../../../helpers/di.dart';
 import '../data/models/product_stock_models.dart';
 import '../data/product_stock_service.dart';
 import 'adjust_stock_screen.dart';
+import 'office_stock_screen.dart';
 import 'product_stock_locations_screen.dart';
 import '../../stock_transfer/presentation/stock_transfer_screen.dart';
 
-enum _ProductAction { edit, editStock, stockOut, delete }
+enum _ProductAction { edit, stockIn, editStock, stockOut, delete }
+
+enum _BatchEditAction { save, delete }
 
 class ProductStockMasterScreen extends StatefulWidget {
   const ProductStockMasterScreen({super.key});
@@ -61,6 +64,14 @@ class _ProductStockMasterScreenState extends State<ProductStockMasterScreen>
         ]),
       )
       .toList();
+
+  int _officeAvailableStockForProduct(int productId) => _stockLevels
+      .where(
+        (stock) =>
+            stock.product?.id == productId &&
+            stock.warehouse?.isOwnerWarehouse != true,
+      )
+      .fold(0, (total, stock) => total + stock.availableQuantity);
 
   List<LowStockProductModel> get _visibleLowStockProducts => _lowStockProducts
       .where(
@@ -509,36 +520,41 @@ class _ProductStockMasterScreenState extends State<ProductStockMasterScreen>
     ProductMasterModel product, {
     String initialMovementType = 'ADJUSTMENT',
   }) async {
-    if (_isLoadingStocks) {
+    if (_isLoadingStocks && initialMovementType != 'IN') {
       await _fetchStockLevels();
     }
     if (!mounted) return;
 
-    final allProductStocks = _stockLevels
-        .where((stock) => stock.product?.id == product.id)
-        .toList();
-    final productStocks = initialMovementType == 'OUT'
-        ? allProductStocks.where((stock) => stock.availableQuantity > 0).toList()
-        : allProductStocks;
-    if (initialMovementType == 'OUT' && productStocks.isEmpty) {
-      EasyLoading.showToast('No available stock to remove');
-      return;
-    }
     BatchStockLevelModel? selectedStock;
-    if (productStocks.length == 1) {
-      selectedStock = productStocks.first;
-    } else if (productStocks.length > 1) {
-      selectedStock = await Navigator.push<BatchStockLevelModel>(
-        context,
-        MaterialPageRoute(
-          builder: (context) => ProductStockLocationsScreen(
-            product: product,
-            stockLevels: productStocks,
-            movementType: initialMovementType,
+    if (initialMovementType != 'IN') {
+      final allProductStocks = _stockLevels
+          .where((stock) => stock.product?.id == product.id)
+          .toList();
+      final productStocks = initialMovementType == 'OUT'
+          ? allProductStocks
+                .where((stock) => stock.availableQuantity > 0)
+                .toList()
+          : allProductStocks;
+      if (initialMovementType == 'OUT' && productStocks.isEmpty) {
+        EasyLoading.showToast('No available stock to remove');
+        return;
+      }
+      if (productStocks.length == 1) {
+        selectedStock = productStocks.first;
+      } else if (productStocks.length > 1) {
+        selectedStock = await Navigator.push<BatchStockLevelModel>(
+          context,
+          MaterialPageRoute(
+            builder: (context) => ProductStockLocationsScreen(
+              product: product,
+              stockLevels: productStocks,
+              movementType: initialMovementType,
+              onStockDeleted: _loadAllData,
+            ),
           ),
-        ),
-      );
-      if (selectedStock == null) return;
+        );
+        if (selectedStock == null) return;
+      }
     }
 
     if (!mounted) return;
@@ -557,6 +573,203 @@ class _ProductStockMasterScreenState extends State<ProductStockMasterScreen>
     }
   }
 
+  Future<void> _openBatchMovement(
+    BatchStockLevelModel stock,
+    String movementType,
+  ) async {
+    if (movementType == 'OUT' && stock.availableQuantity <= 0) {
+      EasyLoading.showToast('No available stock to remove');
+      return;
+    }
+
+    final updated = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (context) => AdjustStockScreen(
+          initialProduct: stock.product,
+          initialStockLevel: stock,
+          initialMovementType: movementType,
+        ),
+      ),
+    );
+    if (updated == true) await _loadAllData();
+  }
+
+  Future<void> _editStockLevel(BatchStockLevelModel stock) async {
+    final batchController = TextEditingController(text: stock.batchNumber);
+    final quantityController = TextEditingController(
+      text: stock.quantity.toString(),
+    );
+    final mfgDateController = TextEditingController(text: stock.mfgDate ?? '');
+    final expiryDateController = TextEditingController(
+      text: stock.expiryDate ?? '',
+    );
+    final rackController = TextEditingController(
+      text: stock.rackLocation ?? '',
+    );
+    final formKey = GlobalKey<FormState>();
+
+    try {
+      final action = await showDialog<_BatchEditAction>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Edit Stock Batch'),
+          content: SingleChildScrollView(
+            child: Form(
+              key: formKey,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextFormField(
+                    controller: batchController,
+                    decoration: const InputDecoration(
+                      labelText: 'Batch Number',
+                    ),
+                    validator: (value) => value == null || value.trim().isEmpty
+                        ? 'Batch number is required'
+                        : null,
+                  ),
+                  TextFormField(
+                    controller: quantityController,
+                    keyboardType: TextInputType.number,
+                    decoration: InputDecoration(
+                      labelText: 'Physical Quantity',
+                      helperText:
+                          'Reserved quantity: ${stock.reservedQuantity}',
+                    ),
+                    validator: (value) {
+                      final quantity = int.tryParse(value?.trim() ?? '');
+                      if (quantity == null ||
+                          quantity < stock.reservedQuantity) {
+                        return 'Quantity cannot be less than reserved stock';
+                      }
+                      return null;
+                    },
+                  ),
+                  TextFormField(
+                    controller: mfgDateController,
+                    decoration: const InputDecoration(
+                      labelText: 'Manufacturing Date (YYYY-MM-DD)',
+                    ),
+                    validator: _validateOptionalDate,
+                  ),
+                  TextFormField(
+                    controller: expiryDateController,
+                    decoration: const InputDecoration(
+                      labelText: 'Expiry Date (YYYY-MM-DD)',
+                    ),
+                    validator: _validateOptionalDate,
+                  ),
+                  TextFormField(
+                    controller: rackController,
+                    decoration: const InputDecoration(
+                      labelText: 'Rack Location',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () =>
+                  Navigator.pop(dialogContext, _BatchEditAction.delete),
+              style: TextButton.styleFrom(foregroundColor: Colors.red),
+              child: const Text('Delete Batch'),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                if (formKey.currentState!.validate()) {
+                  Navigator.pop(dialogContext, _BatchEditAction.save);
+                }
+              },
+              child: const Text('Save'),
+            ),
+          ],
+        ),
+      );
+
+      if (action == _BatchEditAction.delete) {
+        await _confirmDeleteStockLevel(stock);
+        return;
+      }
+      if (action != _BatchEditAction.save) return;
+      EasyLoading.show(status: 'Updating stock batch...');
+      await _service.updateStockLevel(stock.id, {
+        'batch_number': batchController.text.trim(),
+        'quantity': int.parse(quantityController.text.trim()),
+        'mfg_date': _optionalDateValue(mfgDateController.text),
+        'expiry_date': _optionalDateValue(expiryDateController.text),
+        'rack_location': rackController.text.trim(),
+        'notes': 'Stock batch details edited from Product & Stock Master',
+      });
+      EasyLoading.dismiss();
+      EasyLoading.showSuccess('Stock batch updated');
+      await _loadAllData();
+    } catch (error) {
+      EasyLoading.dismiss();
+      EasyLoading.showError('Failed to update stock batch: $error');
+    } finally {
+      batchController.dispose();
+      quantityController.dispose();
+      mfgDateController.dispose();
+      expiryDateController.dispose();
+      rackController.dispose();
+    }
+  }
+
+  String? _validateOptionalDate(String? value) {
+    if (value == null || value.trim().isEmpty) return null;
+    return DateTime.tryParse(value.trim()) == null
+        ? 'Use YYYY-MM-DD format'
+        : null;
+  }
+
+  String? _optionalDateValue(String value) {
+    final trimmed = value.trim();
+    return trimmed.isEmpty ? null : trimmed;
+  }
+
+  Future<void> _confirmDeleteStockLevel(BatchStockLevelModel stock) async {
+    final shouldDelete = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete Stock Batch'),
+        content: Text(
+          'Remove batch "${stock.batchNumber}" for ${stock.product?.name ?? 'this product'}? '
+          'Any remaining units will be recorded as a stock adjustment before removal.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            style: TextButton.styleFrom(foregroundColor: Colors.red),
+            child: const Text('Delete Batch'),
+          ),
+        ],
+      ),
+    );
+    if (shouldDelete != true) return;
+
+    try {
+      EasyLoading.show(status: 'Removing stock batch...');
+      await _service.deleteStockLevel(stock.id);
+      EasyLoading.dismiss();
+      EasyLoading.showSuccess('Stock batch removed');
+      await _loadAllData();
+    } catch (error) {
+      EasyLoading.dismiss();
+      EasyLoading.showError('Failed to remove stock batch: $error');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -571,6 +784,25 @@ class _ProductStockMasterScreenState extends State<ProductStockMasterScreen>
         backgroundColor: Theme.of(context).primaryColor,
         foregroundColor: Colors.white,
         actions: [
+          IconButton(
+            icon: const Icon(Icons.storefront_outlined),
+            tooltip: 'Stock Master & Transfers',
+            onPressed: () async {
+              await Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => OfficeStockScreen(
+                    onEditStockLevel: _isSuperAdmin ? _editStockLevel : null,
+                    onStockMovement: _isSuperAdmin ? _openBatchMovement : null,
+                    onDeleteStockLevel: _isSuperAdmin
+                        ? _confirmDeleteStockLevel
+                        : null,
+                  ),
+                ),
+              );
+              _loadAllData();
+            },
+          ),
           if (_isSuperAdmin) ...[
             IconButton(
               icon: const Icon(Icons.swap_horiz_rounded),
@@ -833,12 +1065,17 @@ class _ProductStockMasterScreenState extends State<ProductStockMasterScreen>
                         color: Color(0xFF14532D),
                       ),
                       const SizedBox(width: 5),
-                      Text(
-                        'Stock: ${product.totalStock} ${product.unit}',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: Color(0xFF14532D),
+                      Flexible(
+                        child: Text(
+                          'Office sellable: ${_officeAvailableStockForProduct(product.id)} ${product.unit}',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          softWrap: true,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF14532D),
+                          ),
                         ),
                       ),
                     ],
@@ -851,6 +1088,8 @@ class _ProductStockMasterScreenState extends State<ProductStockMasterScreen>
                       onSelected: (action) async {
                         if (action == _ProductAction.edit) {
                           await _editProduct(product);
+                        } else if (action == _ProductAction.stockIn) {
+                          await _editStock(product, initialMovementType: 'IN');
                         } else if (action == _ProductAction.editStock) {
                           await _editStock(product);
                         } else if (action == _ProductAction.stockOut) {
@@ -865,8 +1104,12 @@ class _ProductStockMasterScreenState extends State<ProductStockMasterScreen>
                           child: Text('Edit'),
                         ),
                         PopupMenuItem(
+                          value: _ProductAction.stockIn,
+                          child: Text('Stock In'),
+                        ),
+                        PopupMenuItem(
                           value: _ProductAction.editStock,
-                          child: Text('Edit Stock'),
+                          child: Text('Adjust Stock'),
                         ),
                         PopupMenuItem(
                           value: _ProductAction.stockOut,
@@ -922,23 +1165,76 @@ class _ProductStockMasterScreenState extends State<ProductStockMasterScreen>
                           fontSize: 15,
                         ),
                       ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.blue.withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Text(
-                          'Batch: ${stock.batchNumber}',
-                          style: const TextStyle(
-                            color: Colors.blue,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 12,
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.blue.withValues(alpha: 0.1),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              'Batch: ${stock.batchNumber}',
+                              style: const TextStyle(
+                                color: Colors.blue,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 12,
+                              ),
+                            ),
                           ),
-                        ),
+                          if (_isSuperAdmin)
+                            PopupMenuButton<String>(
+                              tooltip: 'Batch stock actions',
+                              onSelected: (action) async {
+                                switch (action) {
+                                  case 'edit':
+                                    await _editStockLevel(stock);
+                                    break;
+                                  case 'in':
+                                    await _openBatchMovement(stock, 'IN');
+                                    break;
+                                  case 'out':
+                                    await _openBatchMovement(stock, 'OUT');
+                                    break;
+                                  case 'adjust':
+                                    await _openBatchMovement(
+                                      stock,
+                                      'ADJUSTMENT',
+                                    );
+                                    break;
+                                  case 'delete':
+                                    await _confirmDeleteStockLevel(stock);
+                                    break;
+                                }
+                              },
+                              itemBuilder: (context) => const [
+                                PopupMenuItem(
+                                  value: 'edit',
+                                  child: Text('Edit Batch'),
+                                ),
+                                PopupMenuItem(
+                                  value: 'in',
+                                  child: Text('Stock In'),
+                                ),
+                                PopupMenuItem(
+                                  value: 'out',
+                                  child: Text('Stock Out'),
+                                ),
+                                PopupMenuItem(
+                                  value: 'adjust',
+                                  child: Text('Adjust Stock'),
+                                ),
+                                PopupMenuItem(
+                                  value: 'delete',
+                                  child: Text('Delete Batch'),
+                                ),
+                              ],
+                            ),
+                        ],
                       ),
                     ],
                   ),

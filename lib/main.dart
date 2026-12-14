@@ -5,7 +5,6 @@ import 'package:get/get.dart';
 import 'package:get_storage/get_storage.dart';
 import 'package:provider/provider.dart';
 import 'package:flutter_easyloading/flutter_easyloading.dart';
-
 import 'common_wigdets/custom_theme.dart';
 import 'constants/app_colors.dart';
 import 'constants/app_constants.dart';
@@ -24,7 +23,6 @@ void main() async {
   // 2. Initialize GetIt (appData)
   await diSetup();
   Get.put(InternetController());
-
   // 3. Initialize background service
   await initializeBackgroundService();
 

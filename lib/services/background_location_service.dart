@@ -6,6 +6,8 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../networks/endpoints.dart';
+
 @pragma('vm:entry-point')
 Future<void> onStart(ServiceInstance service) async {
   DartPluginRegistrant.ensureInitialized();
@@ -42,7 +44,7 @@ Future<void> onStart(ServiceInstance service) async {
 
   // Create Dio instance directly (isolate-safe)
   final dio = Dio(BaseOptions(
-    baseUrl: 'https://server-crescentpharmabackend-l4ajai-5ed25b-62-84-177-235.sslip.io',
+    baseUrl: baseUrl,
     headers: {
       'Authorization': 'Bearer $token',
       'Accept': 'application/json',

@@ -31,9 +31,13 @@ class _AdjustStockScreenState extends State<AdjustStockScreen> {
   // Controllers
   final TextEditingController _batchController = TextEditingController();
   final TextEditingController _quantityController = TextEditingController();
+  final TextEditingController _mfgDateController = TextEditingController();
+  final TextEditingController _expiryDateController = TextEditingController();
+  final TextEditingController _rackController = TextEditingController();
   final TextEditingController _refController = TextEditingController();
   final TextEditingController _notesController = TextEditingController();
-  final TextEditingController _productSearchController = TextEditingController();
+  final TextEditingController _productSearchController =
+      TextEditingController();
 
   // Selected State
   ProductMasterModel? _selectedProduct;
@@ -46,31 +50,31 @@ class _AdjustStockScreenState extends State<AdjustStockScreen> {
       'label': 'Stock Adjustment',
       'icon': Icons.tune_rounded,
       'color': const Color(0xFF0EA5E9),
-      'desc': 'Reconcile physical stock count after audit'
+      'desc': 'Reconcile physical stock count after audit',
     },
     'IN': {
       'label': 'Stock In (Purchase/Prod)',
       'icon': Icons.add_circle_outline_rounded,
       'color': const Color(0xFF10B981),
-      'desc': 'Inflow from production or vendor purchase'
+      'desc': 'Inflow from production or vendor purchase',
     },
     'OUT': {
       'label': 'Stock Out (Sales/Transfer)',
       'icon': Icons.remove_circle_outline_rounded,
       'color': const Color(0xFFF59E0B),
-      'desc': 'Outflow for dispatch or transfer'
+      'desc': 'Outflow for dispatch or transfer',
     },
     'RETURN': {
       'label': 'Customer / Vendor Return',
       'icon': Icons.assignment_return_rounded,
       'color': const Color(0xFF6366F1),
-      'desc': 'Returned inventory write-back'
+      'desc': 'Returned inventory write-back',
     },
     'DAMAGE': {
       'label': 'Damage / Expired Write-off',
       'icon': Icons.warning_amber_rounded,
       'color': const Color(0xFFEF4444),
-      'desc': 'Write-off broken or expired stock'
+      'desc': 'Write-off broken or expired stock',
     },
   };
 
@@ -88,12 +92,17 @@ class _AdjustStockScreenState extends State<AdjustStockScreen> {
         widget.initialStockLevel?.warehouse ?? widget.initialWarehouse;
     _selectedMovementType = widget.initialMovementType;
     _batchController.text = widget.initialStockLevel?.batchNumber ?? '';
+    _mfgDateController.text = widget.initialStockLevel?.mfgDate ?? '';
+    _expiryDateController.text = widget.initialStockLevel?.expiryDate ?? '';
+    _rackController.text = widget.initialStockLevel?.rackLocation ?? '';
     if (widget.initialStockLevel != null) {
-      _quantityController.text =
-          (widget.initialMovementType == 'OUT'
-                  ? widget.initialStockLevel!.availableQuantity
-                  : widget.initialStockLevel!.quantity)
-              .toString();
+      if (widget.initialMovementType == 'OUT') {
+        _quantityController.text = widget.initialStockLevel!.availableQuantity
+            .toString();
+      } else if (widget.initialMovementType == 'ADJUSTMENT') {
+        _quantityController.text = widget.initialStockLevel!.quantity
+            .toString();
+      }
     }
     _loadInitialData();
   }
@@ -102,6 +111,9 @@ class _AdjustStockScreenState extends State<AdjustStockScreen> {
   void dispose() {
     _batchController.dispose();
     _quantityController.dispose();
+    _mfgDateController.dispose();
+    _expiryDateController.dispose();
+    _rackController.dispose();
     _refController.dispose();
     _notesController.dispose();
     _productSearchController.dispose();
@@ -111,8 +123,13 @@ class _AdjustStockScreenState extends State<AdjustStockScreen> {
   bool get _isSuperAdmin {
     final isSuper = appData.read('is_superuser') ?? false;
     final isStaff = appData.read('is_staff') ?? false;
-    final role = (appData.read('role') ?? appData.read('role_type') ?? '').toString().toLowerCase();
-    return isSuper || isStaff || role.contains('super') || role.contains('admin');
+    final role = (appData.read('role') ?? appData.read('role_type') ?? '')
+        .toString()
+        .toLowerCase();
+    return isSuper ||
+        isStaff ||
+        role.contains('super') ||
+        role.contains('admin');
   }
 
   Future<void> _loadInitialData() async {
@@ -121,6 +138,7 @@ class _AdjustStockScreenState extends State<AdjustStockScreen> {
       if (mounted) Navigator.pop(context);
       return;
     }
+
     setState(() => _isLoadingInitial = true);
     try {
       final productsFuture = _service.getProducts(pageSize: 100);
@@ -159,6 +177,23 @@ class _AdjustStockScreenState extends State<AdjustStockScreen> {
     }
   }
 
+  Future<void> _pickDate(TextEditingController controller) async {
+    final initialDate =
+        DateTime.tryParse(controller.text.trim()) ?? DateTime.now();
+    final selectedDate = await showDatePicker(
+      context: context,
+      initialDate: initialDate,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+    );
+    if (selectedDate != null) {
+      controller.text =
+          '${selectedDate.year.toString().padLeft(4, '0')}-'
+          '${selectedDate.month.toString().padLeft(2, '0')}-'
+          '${selectedDate.day.toString().padLeft(2, '0')}';
+    }
+  }
+
   void _showCreateProductDialog({VoidCallback? onSuccess}) {
     final nameCtrl = TextEditingController();
     final genericCtrl = TextEditingController();
@@ -171,13 +206,16 @@ class _AdjustStockScreenState extends State<AdjustStockScreen> {
     final formKey = GlobalKey<FormState>();
 
     // Fetch categories
-    _service.getCategories().then((cats) {
-      categoryList = cats;
-      if (cats.isNotEmpty) selectedCategory = cats.first;
-      loadingCats = false;
-    }).catchError((_) {
-      loadingCats = false;
-    });
+    _service
+        .getCategories()
+        .then((cats) {
+          categoryList = cats;
+          if (cats.isNotEmpty) selectedCategory = cats.first;
+          loadingCats = false;
+        })
+        .catchError((_) {
+          loadingCats = false;
+        });
 
     showDialog(
       context: context,
@@ -197,12 +235,17 @@ class _AdjustStockScreenState extends State<AdjustStockScreen> {
             }
 
             return AlertDialog(
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
               title: Row(
                 children: const [
                   Icon(Icons.add_box_rounded, color: AppColors.primary),
                   SizedBox(width: 8),
-                  Text('Create New Product', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                  Text(
+                    'Create New Product',
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                  ),
                 ],
               ),
               content: SingleChildScrollView(
@@ -218,7 +261,9 @@ class _AdjustStockScreenState extends State<AdjustStockScreen> {
                           hintText: 'e.g. Paracetamol 500mg',
                           border: OutlineInputBorder(),
                         ),
-                        validator: (val) => val == null || val.trim().isEmpty ? 'Product name required' : null,
+                        validator: (val) => val == null || val.trim().isEmpty
+                            ? 'Product name required'
+                            : null,
                       ),
                       const SizedBox(height: 12),
                       TextFormField(
@@ -240,10 +285,17 @@ class _AdjustStockScreenState extends State<AdjustStockScreen> {
                             border: OutlineInputBorder(),
                           ),
                           items: categoryList
-                              .map((c) => DropdownMenuItem(value: c, child: Text(c.name)))
+                              .map(
+                                (c) => DropdownMenuItem(
+                                  value: c,
+                                  child: Text(c.name),
+                                ),
+                              )
                               .toList(),
                           onChanged: (val) {
-                            if (val != null) setDialogState(() => selectedCategory = val);
+                            if (val != null) {
+                              setDialogState(() => selectedCategory = val);
+                            }
                           },
                         ),
                         const SizedBox(height: 12),
@@ -255,11 +307,27 @@ class _AdjustStockScreenState extends State<AdjustStockScreen> {
                           labelText: 'Unit *',
                           border: OutlineInputBorder(),
                         ),
-                        items: ['Box', 'Strip', 'Vial', 'Bottle', 'Piece', 'Pack', 'Ampoule']
-                            .map((u) => DropdownMenuItem(value: u, child: Text(u)))
-                            .toList(),
+                        items:
+                            [
+                                  'Box',
+                                  'Strip',
+                                  'Vial',
+                                  'Bottle',
+                                  'Piece',
+                                  'Pack',
+                                  'Ampoule',
+                                ]
+                                .map(
+                                  (u) => DropdownMenuItem(
+                                    value: u,
+                                    child: Text(u),
+                                  ),
+                                )
+                                .toList(),
                         onChanged: (val) {
-                          if (val != null) setDialogState(() => selectedUnit = val);
+                          if (val != null) {
+                            setDialogState(() => selectedUnit = val);
+                          }
                         },
                       ),
                       const SizedBox(height: 12),
@@ -310,12 +378,18 @@ class _AdjustStockScreenState extends State<AdjustStockScreen> {
                       final int catId = selectedCategory?.id ?? 1;
                       final newProduct = await _service.createProduct({
                         'name': nameCtrl.text.trim(),
-                        'generic_name': genericCtrl.text.trim().isNotEmpty ? genericCtrl.text.trim() : null,
+                        'generic_name': genericCtrl.text.trim().isNotEmpty
+                            ? genericCtrl.text.trim()
+                            : null,
                         'unit': selectedUnit,
                         'category_id': catId,
                         'category': catId,
-                        'tp_price': tpCtrl.text.trim().isNotEmpty ? tpCtrl.text.trim() : null,
-                        'mrp_price': mrpCtrl.text.trim().isNotEmpty ? mrpCtrl.text.trim() : null,
+                        'tp_price': tpCtrl.text.trim().isNotEmpty
+                            ? tpCtrl.text.trim()
+                            : null,
+                        'mrp_price': mrpCtrl.text.trim().isNotEmpty
+                            ? mrpCtrl.text.trim()
+                            : null,
                         'is_active': true,
                       });
                       EasyLoading.dismiss();
@@ -354,8 +428,12 @@ class _AdjustStockScreenState extends State<AdjustStockScreen> {
             String query = _productSearchController.text.toLowerCase();
             final filtered = _products.where((p) {
               final nameMatch = p.name.toLowerCase().contains(query);
-              final genMatch = (p.genericName ?? '').toLowerCase().contains(query);
-              final codeMatch = (p.uniqueId ?? '').toLowerCase().contains(query);
+              final genMatch = (p.genericName ?? '').toLowerCase().contains(
+                query,
+              );
+              final codeMatch = (p.uniqueId ?? '').toLowerCase().contains(
+                query,
+              );
               return nameMatch || genMatch || codeMatch;
             }).toList();
 
@@ -377,7 +455,10 @@ class _AdjustStockScreenState extends State<AdjustStockScreen> {
                     children: [
                       const Text(
                         'Select Product',
-                        style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                       if (_isSuperAdmin)
                         TextButton.icon(
@@ -385,10 +466,17 @@ class _AdjustStockScreenState extends State<AdjustStockScreen> {
                             Navigator.pop(context);
                             _showCreateProductDialog();
                           },
-                          icon: const Icon(Icons.add_circle_outline, size: 18, color: AppColors.primary),
+                          icon: const Icon(
+                            Icons.add_circle_outline,
+                            size: 18,
+                            color: AppColors.primary,
+                          ),
                           label: const Text(
                             'New Product',
-                            style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.bold),
+                            style: TextStyle(
+                              color: AppColors.primary,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
                         ),
                     ],
@@ -398,7 +486,10 @@ class _AdjustStockScreenState extends State<AdjustStockScreen> {
                     controller: _productSearchController,
                     decoration: InputDecoration(
                       hintText: 'Search product name, generic, code...',
-                      prefixIcon: const Icon(Icons.search, color: AppColors.primary),
+                      prefixIcon: const Icon(
+                        Icons.search,
+                        color: AppColors.primary,
+                      ),
                       suffixIcon: _productSearchController.text.isNotEmpty
                           ? IconButton(
                               icon: const Icon(Icons.clear),
@@ -423,10 +514,12 @@ class _AdjustStockScreenState extends State<AdjustStockScreen> {
                         ? const Center(child: Text('No products found'))
                         : ListView.separated(
                             itemCount: filtered.length,
-                            separatorBuilder: (context, index) => const Divider(height: 1),
+                            separatorBuilder: (context, index) =>
+                                const Divider(height: 1),
                             itemBuilder: (context, index) {
                               final item = filtered[index];
-                              final isSelected = _selectedProduct?.id == item.id;
+                              final isSelected =
+                                  _selectedProduct?.id == item.id;
                               final stockColor = item.totalStock > 0
                                   ? const Color(0xFF168A68)
                                   : const Color(0xFFD97706);
@@ -471,8 +564,12 @@ class _AdjustStockScreenState extends State<AdjustStockScreen> {
                                             vertical: 6,
                                           ),
                                           decoration: BoxDecoration(
-                                            color: stockColor.withValues(alpha: 0.10),
-                                            borderRadius: BorderRadius.circular(20),
+                                            color: stockColor.withValues(
+                                              alpha: 0.10,
+                                            ),
+                                            borderRadius: BorderRadius.circular(
+                                              20,
+                                            ),
                                           ),
                                           child: Text(
                                             '${item.totalStock} ${item.unit}',
@@ -537,7 +634,9 @@ class _AdjustStockScreenState extends State<AdjustStockScreen> {
 
         final response = await _service.submitAdjustment(body);
         EasyLoading.dismiss();
-        EasyLoading.showSuccess(response['message'] ?? 'Stock adjusted successfully!');
+        EasyLoading.showSuccess(
+          response['message'] ?? 'Stock adjusted successfully!',
+        );
       } else {
         final body = {
           'product_id': _selectedProduct!.id,
@@ -545,13 +644,22 @@ class _AdjustStockScreenState extends State<AdjustStockScreen> {
           'batch_number': _batchController.text.trim(),
           'movement_type': _selectedMovementType,
           'quantity': qty,
+          'mfg_date': _mfgDateController.text.trim().isEmpty
+              ? null
+              : _mfgDateController.text.trim(),
+          'expiry_date': _expiryDateController.text.trim().isEmpty
+              ? null
+              : _expiryDateController.text.trim(),
+          'rack_location': _rackController.text.trim(),
           'reference_no': _refController.text.trim(),
           'notes': _notesController.text.trim(),
         };
 
         final response = await _service.submitRecordMovement(body);
         EasyLoading.dismiss();
-        EasyLoading.showSuccess(response['message'] ?? 'Stock movement recorded successfully!');
+        EasyLoading.showSuccess(
+          response['message'] ?? 'Stock movement recorded successfully!',
+        );
       }
 
       if (mounted) {
@@ -623,7 +731,11 @@ class _AdjustStockScreenState extends State<AdjustStockScreen> {
                     // Movement Type Selector
                     const Text(
                       'Select Movement Type *',
-                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppColors.textDark),
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14,
+                        color: AppColors.textDark,
+                      ),
                     ),
                     const SizedBox(height: 8),
                     _buildMovementTypeSelector(),
@@ -650,14 +762,20 @@ class _AdjustStockScreenState extends State<AdjustStockScreen> {
                           // Product Selection Field
                           const Text(
                             'Product *',
-                            style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                            style: TextStyle(
+                              fontWeight: FontWeight.w600,
+                              fontSize: 13,
+                            ),
                           ),
                           const SizedBox(height: 6),
                           InkWell(
                             onTap: _showProductSearchSheet,
                             borderRadius: BorderRadius.circular(12),
                             child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 14,
+                              ),
                               decoration: BoxDecoration(
                                 color: AppColors.background,
                                 borderRadius: BorderRadius.circular(12),
@@ -665,7 +783,10 @@ class _AdjustStockScreenState extends State<AdjustStockScreen> {
                               ),
                               child: Row(
                                 children: [
-                                  const Icon(Icons.medication_liquid_rounded, color: AppColors.primary),
+                                  const Icon(
+                                    Icons.medication_liquid_rounded,
+                                    color: AppColors.primary,
+                                  ),
                                   const SizedBox(width: 12),
                                   Expanded(
                                     child: Text(
@@ -673,12 +794,19 @@ class _AdjustStockScreenState extends State<AdjustStockScreen> {
                                           ? '${_selectedProduct!.name} (${_selectedProduct!.unit})'
                                           : 'Tap to select product...',
                                       style: TextStyle(
-                                        color: _selectedProduct != null ? AppColors.textDark : Colors.grey[500],
-                                        fontWeight: _selectedProduct != null ? FontWeight.w600 : FontWeight.normal,
+                                        color: _selectedProduct != null
+                                            ? AppColors.textDark
+                                            : Colors.grey[500],
+                                        fontWeight: _selectedProduct != null
+                                            ? FontWeight.w600
+                                            : FontWeight.normal,
                                       ),
                                     ),
                                   ),
-                                  const Icon(Icons.keyboard_arrow_down_rounded, color: Colors.grey),
+                                  const Icon(
+                                    Icons.keyboard_arrow_down_rounded,
+                                    color: Colors.grey,
+                                  ),
                                 ],
                               ),
                             ),
@@ -688,62 +816,179 @@ class _AdjustStockScreenState extends State<AdjustStockScreen> {
                           // Warehouse Dropdown
                           const Text(
                             'Target Warehouse *',
-                            style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                            style: TextStyle(
+                              fontWeight: FontWeight.w600,
+                              fontSize: 13,
+                            ),
                           ),
                           const SizedBox(height: 6),
                           DropdownButtonFormField<StockWarehouseModel>(
                             initialValue: _selectedWarehouse,
                             decoration: InputDecoration(
-                              prefixIcon: const Icon(Icons.warehouse_rounded, color: AppColors.primary),
+                              prefixIcon: const Icon(
+                                Icons.warehouse_rounded,
+                                color: AppColors.primary,
+                              ),
                               filled: true,
                               fillColor: AppColors.background,
-                              contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 12,
+                              ),
                               border: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(12),
-                                borderSide: const BorderSide(color: AppColors.border),
+                                borderSide: const BorderSide(
+                                  color: AppColors.border,
+                                ),
                               ),
                               enabledBorder: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(12),
-                                borderSide: const BorderSide(color: AppColors.border),
+                                borderSide: const BorderSide(
+                                  color: AppColors.border,
+                                ),
                               ),
                             ),
                             items: _warehouses
-                                .map((w) => DropdownMenuItem(
-                                      value: w,
-                                      child: Text(w.name, style: const TextStyle(fontWeight: FontWeight.w600)),
-                                    ))
+                                .map(
+                                  (w) => DropdownMenuItem(
+                                    value: w,
+                                    child: Text(
+                                      w.name,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                )
                                 .toList(),
-                            onChanged: (val) => setState(() => _selectedWarehouse = val),
-                            validator: (val) => val == null ? 'Warehouse is required' : null,
+                            onChanged: (val) =>
+                                setState(() => _selectedWarehouse = val),
+                            validator: (val) =>
+                                val == null ? 'Warehouse is required' : null,
                           ),
                           const SizedBox(height: 16),
 
                           // Batch Number Input
                           const Text(
                             'Batch Number *',
-                            style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                            style: TextStyle(
+                              fontWeight: FontWeight.w600,
+                              fontSize: 13,
+                            ),
                           ),
                           const SizedBox(height: 6),
                           TextFormField(
                             controller: _batchController,
                             decoration: InputDecoration(
                               hintText: 'e.g. BATCH-2026-001',
-                              prefixIcon: const Icon(Icons.qr_code_2_rounded, color: AppColors.primary),
+                              prefixIcon: const Icon(
+                                Icons.qr_code_2_rounded,
+                                color: AppColors.primary,
+                              ),
                               filled: true,
                               fillColor: AppColors.background,
                               border: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(12),
-                                borderSide: const BorderSide(color: AppColors.border),
+                                borderSide: const BorderSide(
+                                  color: AppColors.border,
+                                ),
                               ),
                               enabledBorder: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(12),
-                                borderSide: const BorderSide(color: AppColors.border),
+                                borderSide: const BorderSide(
+                                  color: AppColors.border,
+                                ),
                               ),
                             ),
-                            validator: (val) => val == null || val.trim().isEmpty ? 'Batch number is required' : null,
+                            validator: (val) =>
+                                val == null || val.trim().isEmpty
+                                ? 'Batch number is required'
+                                : null,
                           ),
                           const SizedBox(height: 16),
 
+                          TextFormField(
+                            controller: _mfgDateController,
+                            readOnly: true,
+                            onTap: () => _pickDate(_mfgDateController),
+                            decoration: InputDecoration(
+                              labelText:
+                                  'Manufacturing Date${_selectedMovementType == 'IN' ? ' *' : ''}',
+                              hintText: 'Select manufacturing date',
+                              prefixIcon: const Icon(
+                                Icons.calendar_today_rounded,
+                                color: AppColors.primary,
+                              ),
+                              suffixIcon: IconButton(
+                                tooltip: 'Clear date',
+                                onPressed: () =>
+                                    setState(_mfgDateController.clear),
+                                icon: const Icon(Icons.clear),
+                              ),
+                              filled: true,
+                              fillColor: AppColors.background,
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12),
+                                borderSide: const BorderSide(
+                                  color: AppColors.border,
+                                ),
+                              ),
+                            ),
+                            validator: (value) {
+                              if (_selectedMovementType == 'IN' &&
+                                  (value == null || value.trim().isEmpty)) {
+                                return 'Manufacturing date is required for stock in';
+                              }
+                              return null;
+                            },
+                          ),
+                          const SizedBox(height: 12),
+                          TextFormField(
+                            controller: _expiryDateController,
+                            readOnly: true,
+                            onTap: () => _pickDate(_expiryDateController),
+                            decoration: InputDecoration(
+                              labelText:
+                                  'Expiry Date${_selectedMovementType == 'IN' ? ' *' : ''}',
+                              hintText: 'Select expiry date',
+                              prefixIcon: const Icon(
+                                Icons.event_busy_rounded,
+                                color: AppColors.primary,
+                              ),
+                              suffixIcon: IconButton(
+                                tooltip: 'Clear date',
+                                onPressed: () =>
+                                    setState(_expiryDateController.clear),
+                                icon: const Icon(Icons.clear),
+                              ),
+                              filled: true,
+                              fillColor: AppColors.background,
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12),
+                                borderSide: const BorderSide(
+                                  color: AppColors.border,
+                                ),
+                              ),
+                            ),
+                            validator: (value) {
+                              if (_selectedMovementType == 'IN' &&
+                                  (value == null || value.trim().isEmpty)) {
+                                return 'Expiry date is required for stock in';
+                              }
+                              return null;
+                            },
+                          ),
+                          const SizedBox(height: 12),
+                          TextFormField(
+                            controller: _rackController,
+                            decoration: const InputDecoration(
+                              labelText: 'Rack / Bin Location',
+                              prefixIcon: Icon(
+                                Icons.location_on_outlined,
+                                color: AppColors.primary,
+                              ),
+                            ),
+                          ),
                           const SizedBox(height: 16),
 
                           // Quantity Input
@@ -751,7 +996,10 @@ class _AdjustStockScreenState extends State<AdjustStockScreen> {
                             _selectedMovementType == 'ADJUSTMENT'
                                 ? 'Counted Physical Quantity *'
                                 : 'Movement Quantity *',
-                            style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w600,
+                              fontSize: 13,
+                            ),
                           ),
                           const SizedBox(height: 6),
                           TextFormField(
@@ -761,7 +1009,10 @@ class _AdjustStockScreenState extends State<AdjustStockScreen> {
                               hintText: _selectedMovementType == 'ADJUSTMENT'
                                   ? 'Enter audited physical count (e.g. 150)'
                                   : 'Enter quantity changed (e.g. 10)',
-                              prefixIcon: const Icon(Icons.onetwothree_rounded, color: AppColors.primary),
+                              prefixIcon: const Icon(
+                                Icons.onetwothree_rounded,
+                                color: AppColors.primary,
+                              ),
                               helperText: _selectedMovementType == 'ADJUSTMENT'
                                   ? 'System will automatically calculate stock variance & financial impact'
                                   : 'Positive number representing the stock delta',
@@ -770,17 +1021,30 @@ class _AdjustStockScreenState extends State<AdjustStockScreen> {
                               fillColor: AppColors.background,
                               border: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(12),
-                                borderSide: const BorderSide(color: AppColors.border),
+                                borderSide: const BorderSide(
+                                  color: AppColors.border,
+                                ),
                               ),
                               enabledBorder: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(12),
-                                borderSide: const BorderSide(color: AppColors.border),
+                                borderSide: const BorderSide(
+                                  color: AppColors.border,
+                                ),
                               ),
                             ),
                             validator: (val) {
-                              if (val == null || val.trim().isEmpty) return 'Quantity is required';
+                              if (val == null || val.trim().isEmpty) {
+                                return 'Quantity is required';
+                              }
                               final parsed = int.tryParse(val.trim());
-                              if (parsed == null || parsed < 0) return 'Must be a valid non-negative integer';
+                              if (parsed == null ||
+                                  parsed < 0 ||
+                                  (_selectedMovementType != 'ADJUSTMENT' &&
+                                      parsed == 0)) {
+                                return _selectedMovementType == 'ADJUSTMENT'
+                                    ? 'Must be a valid non-negative integer'
+                                    : 'Quantity must be greater than zero';
+                              }
                               return null;
                             },
                           ),
@@ -789,23 +1053,33 @@ class _AdjustStockScreenState extends State<AdjustStockScreen> {
                           // Reference No Input
                           const Text(
                             'Reference / Document No',
-                            style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                            style: TextStyle(
+                              fontWeight: FontWeight.w600,
+                              fontSize: 13,
+                            ),
                           ),
                           const SizedBox(height: 6),
                           TextFormField(
                             controller: _refController,
                             decoration: InputDecoration(
                               hintText: 'e.g. AUDIT-2026-001 / BILL-992',
-                              prefixIcon: const Icon(Icons.receipt_long_rounded, color: AppColors.primary),
+                              prefixIcon: const Icon(
+                                Icons.receipt_long_rounded,
+                                color: AppColors.primary,
+                              ),
                               filled: true,
                               fillColor: AppColors.background,
                               border: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(12),
-                                borderSide: const BorderSide(color: AppColors.border),
+                                borderSide: const BorderSide(
+                                  color: AppColors.border,
+                                ),
                               ),
                               enabledBorder: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(12),
-                                borderSide: const BorderSide(color: AppColors.border),
+                                borderSide: const BorderSide(
+                                  color: AppColors.border,
+                                ),
                               ),
                             ),
                           ),
@@ -814,27 +1088,38 @@ class _AdjustStockScreenState extends State<AdjustStockScreen> {
                           // Notes Input
                           const Text(
                             'Notes / Remarks',
-                            style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                            style: TextStyle(
+                              fontWeight: FontWeight.w600,
+                              fontSize: 13,
+                            ),
                           ),
                           const SizedBox(height: 6),
                           TextFormField(
                             controller: _notesController,
                             maxLines: 3,
                             decoration: InputDecoration(
-                              hintText: 'Provide context, damage reason, or physical audit comments...',
+                              hintText:
+                                  'Provide context, damage reason, or physical audit comments...',
                               prefixIcon: const Padding(
                                 padding: EdgeInsets.only(bottom: 40),
-                                child: Icon(Icons.notes_rounded, color: AppColors.primary),
+                                child: Icon(
+                                  Icons.notes_rounded,
+                                  color: AppColors.primary,
+                                ),
                               ),
                               filled: true,
                               fillColor: AppColors.background,
                               border: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(12),
-                                borderSide: const BorderSide(color: AppColors.border),
+                                borderSide: const BorderSide(
+                                  color: AppColors.border,
+                                ),
                               ),
                               enabledBorder: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(12),
-                                borderSide: const BorderSide(color: AppColors.border),
+                                borderSide: const BorderSide(
+                                  color: AppColors.border,
+                                ),
                               ),
                             ),
                           ),
@@ -858,7 +1143,9 @@ class _AdjustStockScreenState extends State<AdjustStockScreen> {
                           ),
                         ),
                         child: _isSubmitting
-                            ? const CircularProgressIndicator(color: Colors.white)
+                            ? const CircularProgressIndicator(
+                                color: Colors.white,
+                              )
                             : Row(
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
@@ -916,7 +1203,11 @@ class _AdjustStockScreenState extends State<AdjustStockScreen> {
               color: cardColor.withValues(alpha: 0.2),
               shape: BoxShape.circle,
             ),
-            child: Icon(typeInfo['icon'] as IconData, color: cardColor, size: 24),
+            child: Icon(
+              typeInfo['icon'] as IconData,
+              color: cardColor,
+              size: 24,
+            ),
           ),
           const SizedBox(width: 14),
           Expanded(
@@ -934,10 +1225,7 @@ class _AdjustStockScreenState extends State<AdjustStockScreen> {
                 const SizedBox(height: 2),
                 Text(
                   typeInfo['desc'] as String,
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: Colors.grey[700],
-                  ),
+                  style: TextStyle(fontSize: 12, color: Colors.grey[700]),
                 ),
               ],
             ),
@@ -979,14 +1267,23 @@ class _AdjustStockScreenState extends State<AdjustStockScreen> {
               backgroundColor: Colors.white,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(10),
-                side: BorderSide(
-                  color: isSelected ? color : Colors.grey[300]!,
-                ),
+                side: BorderSide(color: isSelected ? color : Colors.grey[300]!),
               ),
               onSelected: (selected) {
                 if (selected) {
                   setState(() {
                     _selectedMovementType = key;
+                    final stock = widget.initialStockLevel;
+                    if (stock == null) {
+                      _quantityController.clear();
+                    } else if (key == 'ADJUSTMENT') {
+                      _quantityController.text = stock.quantity.toString();
+                    } else if (key == 'OUT') {
+                      _quantityController.text = stock.availableQuantity
+                          .toString();
+                    } else {
+                      _quantityController.clear();
+                    }
                   });
                 }
               },

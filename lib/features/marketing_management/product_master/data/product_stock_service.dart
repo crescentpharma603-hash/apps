@@ -195,6 +195,14 @@ class ProductStockService {
         : {'message': 'Movement recorded successful'};
   }
 
+  Future<void> updateStockLevel(int id, Map<String, dynamic> body) async {
+    await _dioClient.dio.patch('${Endpoints.stockLevels()}$id/', data: body);
+  }
+
+  Future<void> deleteStockLevel(int id) async {
+    await _dioClient.dio.delete('${Endpoints.stockLevels()}$id/');
+  }
+
   Future<ProductMasterModel> createProduct(Map<String, dynamic> body) async {
     final response = await _dioClient.dio.post(
       Endpoints.listProducts(),

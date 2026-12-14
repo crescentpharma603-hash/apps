@@ -1,8 +1,6 @@
 // ignore_for_file: constant_identifier_names
-String? url =
-    'https://server-crescentpharmabackend-l4ajai-5ed25b-62-84-177-235.sslip.io';
-String baseUrl =
-    'https://server-crescentpharmabackend-l4ajai-5ed25b-62-84-177-235.sslip.io';
+String? url = 'https://14-128-14-172.sslip.io';
+String baseUrl = 'https://14-128-14-172.sslip.io';
 
 final class NetworkConstants {
   NetworkConstants._();
