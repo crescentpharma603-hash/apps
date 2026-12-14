@@ -1,3 +1,18 @@
+int _parseInt(dynamic value, [int fallback = 0]) =>
+    value is int ? value : int.tryParse(value?.toString() ?? '') ?? fallback;
+
+int? _tryParseInt(dynamic value) =>
+    value is int ? value : int.tryParse(value?.toString() ?? '');
+
+bool _parseBool(dynamic value, [bool fallback = false]) {
+  if (value is bool) return value;
+  if (value is num) return value != 0;
+  final normalized = value?.toString().trim().toLowerCase();
+  if (normalized == 'true' || normalized == '1') return true;
+  if (normalized == 'false' || normalized == '0') return false;
+  return fallback;
+}
+
 class CategoryModel {
   final int id;
   final String name;
@@ -95,25 +110,21 @@ class ProductMasterModel {
       tpPrice: json['tpPrice']?.toString() ?? json['tp_price']?.toString(),
       mrpPrice: json['mrpPrice']?.toString() ?? json['mrp_price']?.toString(),
       vatPercentage: json['vatPercentage']?.toString() ?? json['vat_percentage']?.toString(),
-      minStockLevel: json['minStockLevel'] is int
-          ? json['minStockLevel']
-          : int.tryParse(json['minStockLevel']?.toString() ?? '0') ?? 0,
-      maxStockLevel: json['maxStockLevel'] is int
-          ? json['maxStockLevel']
-          : int.tryParse(json['maxStockLevel']?.toString() ?? '0') ?? 0,
+      minStockLevel: _parseInt(json['minStockLevel'] ?? json['min_stock_level']),
+      maxStockLevel: _parseInt(json['maxStockLevel'] ?? json['max_stock_level']),
       drugRegistrationNumber:
           json['drugRegistrationNumber']?.toString() ?? json['drug_registration_number']?.toString(),
       barcode: json['barcode']?.toString(),
-      requiresPrescription: json['requiresPrescription'] ?? json['requires_prescription'] ?? false,
+      requiresPrescription: _parseBool(json['requiresPrescription'] ?? json['requires_prescription']),
       storageCondition: json['storageCondition']?.toString() ?? json['storage_condition']?.toString(),
       imageUrl: json['imageUrl']?.toString() ?? json['image_url']?.toString(),
-      isActive: json['isActive'] ?? json['is_active'] ?? true,
-      totalStock: json['totalStock'] is int
-          ? json['totalStock']
-          : int.tryParse(json['totalStock']?.toString() ?? '0') ?? 0,
+      isActive: _parseBool(json['isActive'] ?? json['is_active'], true),
+      totalStock: _parseInt(json['totalStock'] ?? json['total_stock']),
       createdAt: json['createdAt']?.toString() ?? json['created_at']?.toString(),
       updatedAt: json['updatedAt']?.toString() ?? json['updated_at']?.toString(),
-      category: json['category'] != null ? CategoryModel.fromJson(json['category']) : null,
+      category: json['category'] is Map
+          ? CategoryModel.fromJson(Map<String, dynamic>.from(json['category'] as Map))
+          : null,
     );
   }
 }
@@ -139,7 +150,9 @@ class StockWarehouseModel {
       name: json['name']?.toString() ?? '',
       code: json['code']?.toString(),
       address: json['address']?.toString(),
-      isOwnerWarehouse: json['isOwnerWarehouse'] ?? json['is_owner_warehouse'] ?? false,
+      isOwnerWarehouse: _parseBool(
+        json['isOwnerWarehouse'] ?? json['is_owner_warehouse'],
+      ),
     );
   }
 }
@@ -170,21 +183,72 @@ class BatchStockLevelModel {
   });
 
   factory BatchStockLevelModel.fromJson(Map<String, dynamic> json) {
+    final quantity = _parseInt(json['quantity']);
+    final reservedQuantity = _parseInt(
+      json['reservedQuantity'] ?? json['reserved_quantity'],
+    );
+    final rawAvailable =
+        json['availableQuantity'] ?? json['available_quantity'];
+    final availableQuantity = rawAvailable != null
+        ? _parseInt(rawAvailable)
+        : (quantity - reservedQuantity).clamp(0, quantity);
+
+    ProductMasterModel? parsedProduct;
+    final rawProduct = json['product'];
+    if (rawProduct is Map) {
+      parsedProduct = ProductMasterModel.fromJson(
+        Map<String, dynamic>.from(rawProduct),
+      );
+    } else {
+      final productId = _tryParseInt(
+        rawProduct ?? json['productId'] ?? json['product_id'],
+      );
+      if (productId != null && productId > 0) {
+        parsedProduct = ProductMasterModel(
+          id: productId,
+          name: (json['productName'] ?? json['product_name'] ?? '').toString(),
+        );
+      }
+    }
+
+    StockWarehouseModel? parsedWarehouse;
+    final rawWarehouse = json['warehouse'];
+    if (rawWarehouse is Map) {
+      parsedWarehouse = StockWarehouseModel.fromJson(
+        Map<String, dynamic>.from(rawWarehouse),
+      );
+    } else {
+      final warehouseId = _tryParseInt(
+        rawWarehouse ?? json['warehouseId'] ?? json['warehouse_id'],
+      );
+      if (warehouseId != null && warehouseId > 0) {
+        parsedWarehouse = StockWarehouseModel(
+          id: warehouseId,
+          name: (json['warehouseName'] ?? json['warehouse_name'] ?? '')
+              .toString(),
+          isOwnerWarehouse: _parseBool(
+            json['isOwnerWarehouse'] ?? json['is_owner_warehouse'],
+          ),
+        );
+      }
+    }
+
     return BatchStockLevelModel(
-      id: json['id'] is int ? json['id'] : int.tryParse(json['id'].toString()) ?? 0,
-      batchNumber: json['batchNumber']?.toString() ?? json['batch_number']?.toString() ?? '',
+      id: _parseInt(json['id']),
+      batchNumber:
+          json['batchNumber']?.toString() ??
+          json['batch_number']?.toString() ??
+          '',
       mfgDate: json['mfgDate']?.toString() ?? json['mfg_date']?.toString(),
-      expiryDate: json['expiryDate']?.toString() ?? json['expiry_date']?.toString(),
-      quantity: json['quantity'] is int ? json['quantity'] : int.tryParse(json['quantity']?.toString() ?? '0') ?? 0,
-      reservedQuantity: json['reservedQuantity'] is int
-          ? json['reservedQuantity']
-          : int.tryParse(json['reservedQuantity']?.toString() ?? '0') ?? 0,
-      availableQuantity: json['availableQuantity'] is int
-          ? json['availableQuantity']
-          : int.tryParse(json['availableQuantity']?.toString() ?? '0') ?? 0,
-      rackLocation: json['rackLocation']?.toString() ?? json['rack_location']?.toString(),
-      product: json['product'] != null ? ProductMasterModel.fromJson(json['product']) : null,
-      warehouse: json['warehouse'] != null ? StockWarehouseModel.fromJson(json['warehouse']) : null,
+      expiryDate:
+          json['expiryDate']?.toString() ?? json['expiry_date']?.toString(),
+      quantity: quantity,
+      reservedQuantity: reservedQuantity,
+      availableQuantity: availableQuantity,
+      rackLocation:
+          json['rackLocation']?.toString() ?? json['rack_location']?.toString(),
+      product: parsedProduct,
+      warehouse: parsedWarehouse,
     );
   }
 }

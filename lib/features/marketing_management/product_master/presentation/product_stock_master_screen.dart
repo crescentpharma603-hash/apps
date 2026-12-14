@@ -35,6 +35,7 @@ class _ProductStockMasterScreenState extends State<ProductStockMasterScreen>
   bool _isLoadingStocks = true;
   bool _isLoadingLowStock = true;
   bool _isLoadingExpiring = true;
+  String? _stockLoadError;
 
   final TextEditingController _searchController = TextEditingController();
 
@@ -65,13 +66,18 @@ class _ProductStockMasterScreenState extends State<ProductStockMasterScreen>
       )
       .toList();
 
-  int _officeAvailableStockForProduct(int productId) => _stockLevels
+  List<BatchStockLevelModel> _officeBatchesForProduct(int productId) => _stockLevels
       .where(
         (stock) =>
             stock.product?.id == productId &&
             stock.warehouse?.isOwnerWarehouse != true,
       )
-      .fold(0, (total, stock) => total + stock.availableQuantity);
+      .toList();
+
+  int _officeStockForProduct(int productId) =>
+      _officeBatchesForProduct(
+        productId,
+      ).fold(0, (total, stock) => total + stock.quantity);
 
   List<LowStockProductModel> get _visibleLowStockProducts => _lowStockProducts
       .where(
@@ -118,6 +124,7 @@ class _ProductStockMasterScreenState extends State<ProductStockMasterScreen>
   Future<void> _fetchProducts() async {
     setState(() => _isLoadingProducts = true);
     final items = await _service.getProducts();
+    if (!mounted) return;
     setState(() {
       _products = items;
       _totalProductCount = _service.totalProductCount;
@@ -126,17 +133,28 @@ class _ProductStockMasterScreenState extends State<ProductStockMasterScreen>
   }
 
   Future<void> _fetchStockLevels() async {
-    setState(() => _isLoadingStocks = true);
-    final items = await _service.getStockLevels();
     setState(() {
-      _stockLevels = items;
+      _isLoadingStocks = true;
+      _stockLoadError = null;
+    });
+    final items = await _service.getStockLevels();
+    if (!mounted) return;
+    setState(() {
+      if (_service.lastStockError == null || items.isNotEmpty) {
+        _stockLevels = items;
+      }
+      _stockLoadError = _service.lastStockError;
       _isLoadingStocks = false;
     });
   }
 
+  Future<void> _refreshProductsAndStocks() =>
+      Future.wait([_fetchProducts(), _fetchStockLevels()]);
+
   Future<void> _fetchLowStock() async {
     setState(() => _isLoadingLowStock = true);
     final items = await _service.getLowStockProducts();
+    if (!mounted) return;
     setState(() {
       _lowStockProducts = items;
       _isLoadingLowStock = false;
@@ -146,6 +164,7 @@ class _ProductStockMasterScreenState extends State<ProductStockMasterScreen>
   Future<void> _fetchExpiring() async {
     setState(() => _isLoadingExpiring = true);
     final items = await _service.getExpiringBatches(days: 90);
+    if (!mounted) return;
     setState(() {
       _expiringBatches = items;
       _isLoadingExpiring = false;
@@ -1005,21 +1024,183 @@ class _ProductStockMasterScreenState extends State<ProductStockMasterScreen>
     );
   }
 
+  void _showProductBatchBreakdown(ProductMasterModel product) {
+    final allBatches = _stockLevels
+        .where((stock) => stock.product?.id == product.id)
+        .toList();
+    final officeBatches = allBatches
+        .where((stock) => stock.warehouse?.isOwnerWarehouse != true)
+        .toList();
+    final officeAvailable = officeBatches.fold(
+      0,
+      (total, stock) => total + stock.availableQuantity,
+    );
+    final officePhysical = officeBatches.fold(
+      0,
+      (total, stock) => total + stock.quantity,
+    );
+    final officeReserved = officeBatches.fold(
+      0,
+      (total, stock) => total + stock.reservedQuantity,
+    );
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                product.name,
+                style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Office sellable (${officeBatches.length} batches): '
+                '$officeAvailable ${product.unit} · '
+                'Physical: $officePhysical · Reserved: $officeReserved',
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xFF14532D),
+                ),
+              ),
+              const Divider(height: 20),
+              if (allBatches.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 16),
+                  child: Center(child: Text('No batch stock found')),
+                )
+              else
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight: MediaQuery.of(sheetContext).size.height * 0.45,
+                  ),
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    itemCount: allBatches.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 8),
+                    itemBuilder: (_, index) {
+                      final stock = allBatches[index];
+                      final isMain = stock.warehouse?.isOwnerWarehouse == true;
+                      return Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: isMain
+                              ? Colors.grey.shade100
+                              : const Color(0xFFF0FDF4),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: isMain
+                                ? Colors.grey.shade300
+                                : const Color(0xFF86EFAC),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Batch: ${stock.batchNumber}',
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                  Text(
+                                    '${stock.warehouse?.name ?? "N/A"}'
+                                    '${isMain ? " (Main Stock)" : ""}',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: Colors.grey.shade700,
+                                    ),
+                                  ),
+                                  Text(
+                                    'Physical: ${stock.quantity} · Reserved: ${stock.reservedQuantity}',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: Colors.grey.shade700,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Text(
+                              '${stock.availableQuantity} ${product.unit}',
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 14,
+                                color: isMain
+                                    ? Colors.grey.shade700
+                                    : const Color(0xFF14532D),
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildProductListTab() {
-    if (_isLoadingProducts) {
+    if (_isLoadingProducts || (_isLoadingStocks && _stockLevels.isEmpty)) {
       return const Center(child: CircularProgressIndicator());
     }
     final products = _visibleProducts;
     if (products.isEmpty) {
-      return const Center(child: Text('No products found'));
+      return RefreshIndicator(
+        onRefresh: _refreshProductsAndStocks,
+        child: ListView(
+          children: const [
+            SizedBox(height: 160),
+            Center(child: Text('No products found')),
+          ],
+        ),
+      );
     }
     return RefreshIndicator(
-      onRefresh: _fetchProducts,
+      onRefresh: _refreshProductsAndStocks,
       child: ListView.builder(
         padding: const EdgeInsets.all(12),
-        itemCount: products.length,
+        itemCount: products.length + (_stockLoadError != null ? 1 : 0),
         itemBuilder: (context, index) {
-          final product = products[index];
+          if (_stockLoadError != null && index == 0) {
+            return Card(
+              color: Colors.orange.shade50,
+              margin: const EdgeInsets.only(bottom: 10),
+              child: ListTile(
+                leading: const Icon(Icons.warning_amber, color: Colors.orange),
+                title: const Text(
+                  'Some stock batches failed to load. Totals may be incomplete.',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                ),
+                trailing: TextButton(
+                  onPressed: _fetchStockLevels,
+                  child: const Text('Retry'),
+                ),
+              ),
+            );
+          }
+          final product = products[index - (_stockLoadError != null ? 1 : 0)];
+          final officeStock = _officeStockForProduct(product.id);
           return Card(
             elevation: 2,
             margin: const EdgeInsets.only(bottom: 10),
@@ -1027,6 +1208,7 @@ class _ProductStockMasterScreenState extends State<ProductStockMasterScreen>
               borderRadius: BorderRadius.circular(12),
             ),
             child: ListTile(
+              onTap: () => _showProductBatchBreakdown(product),
               leading: CircleAvatar(
                 backgroundColor: Theme.of(
                   context,
@@ -1067,7 +1249,9 @@ class _ProductStockMasterScreenState extends State<ProductStockMasterScreen>
                       const SizedBox(width: 5),
                       Flexible(
                         child: Text(
-                          'Office sellable: ${_officeAvailableStockForProduct(product.id)} ${product.unit}',
+                          _isLoadingStocks
+                              ? 'Office stock: ...'
+                              : 'Office stock: $officeStock ${product.unit}',
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           softWrap: true,

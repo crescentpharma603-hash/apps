@@ -106,9 +106,11 @@ class _StockTransferScreenState extends State<StockTransferScreen>
 
   void _removeRow(int index) {
     if (_transferRows.length > 1) {
+      late final _TransferRowData removed;
       setState(() {
-        _transferRows.removeAt(index).dispose();
+        removed = _transferRows.removeAt(index);
       });
+      WidgetsBinding.instance.addPostFrameCallback((_) => removed.dispose());
     }
   }
 
@@ -541,7 +543,43 @@ class _StockTransferScreenState extends State<StockTransferScreen>
     );
   }
 
+  Future<void> _openProductPicker(_TransferRowData row) async {
+    if (_selectedSourceWarehouse == null) {
+      EasyLoading.showToast('Please select source warehouse first');
+      return;
+    }
+    if (_isLoadingStocks) {
+      EasyLoading.showToast('Loading warehouse stock...');
+      return;
+    }
+    if (_sourceStockLevels.isEmpty) {
+      EasyLoading.showToast('No stock available in this warehouse');
+      return;
+    }
+
+    final picked = await showModalBottomSheet<StockLevelModel>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (_) => _ProductBatchPickerSheet(
+        stockLevels: _sourceStockLevels,
+        selectedStockId: row.selectedStock?.id,
+      ),
+    );
+
+    if (picked != null && mounted) {
+      setState(() {
+        row.selectedStock = picked;
+        row.quantityController.clear();
+      });
+    }
+  }
+
   Widget _buildProductList() {
+    final primaryColor = Theme.of(context).primaryColor;
     return Card(
       elevation: 2,
       child: Padding(
@@ -562,14 +600,14 @@ class _StockTransferScreenState extends State<StockTransferScreen>
                 ),
               ],
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
             if (_isLoadingStocks) const Center(child: LinearProgressIndicator()),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
             ListView.separated(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
               itemCount: _transferRows.length,
-              separatorBuilder: (_, _) => const Divider(),
+              separatorBuilder: (_, _) => const SizedBox(height: 10),
               itemBuilder: (context, index) {
                 final row = _transferRows[index];
 
@@ -578,60 +616,427 @@ class _StockTransferScreenState extends State<StockTransferScreen>
                   row.selectedStock = null;
                 }
 
-                return Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      flex: 3,
-                      child: DropdownButtonFormField<StockLevelModel>(
-                        isExpanded: true,
-                        decoration: const InputDecoration(
-                          labelText: 'Select Product & Batch',
-                          contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 0),
+                final selected = row.selectedStock;
+                return Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: Colors.grey.shade50,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: Colors.grey.shade200),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Expanded(
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(10),
+                          onTap: () => _openProductPicker(row),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 10,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: selected != null
+                                    ? primaryColor.withValues(alpha: 0.45)
+                                    : Colors.grey.shade300,
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: selected == null
+                                      ? Text(
+                                          _selectedSourceWarehouse == null
+                                              ? 'Select source warehouse first'
+                                              : 'Select Product & Batch',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 13,
+                                            color: Colors.grey.shade600,
+                                          ),
+                                        )
+                                      : Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Text(
+                                              selected.productName,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                fontSize: 13.5,
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              'Batch: ${selected.batchNumber} · Avail: ${selected.availableQuantity}',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: 11.5,
+                                                fontWeight: FontWeight.w600,
+                                                color: Colors.green.shade800,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                ),
+                                const SizedBox(width: 4),
+                                Icon(
+                                  Icons.search,
+                                  size: 18,
+                                  color: Colors.grey.shade600,
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
-                        initialValue: row.selectedStock,
-                        items: _sourceStockLevels.map((stock) {
-                          return DropdownMenuItem(
-                            value: stock,
-                            child: Text('${stock.productName} (${stock.batchNumber}) - Avail: ${stock.availableQuantity}'),
-                          );
-                        }).toList(),
-                        onChanged: (val) {
-                          setState(() {
-                            row.selectedStock = val;
-                            row.quantityController.text = ''; // Reset quantity on change
-                          });
-                        },
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      flex: 1,
-                      child: TextField(
-                        controller: row.quantityController,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText: 'Qty',
-                          contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 0),
+                      const SizedBox(width: 8),
+                      SizedBox(
+                        width: 78,
+                        child: TextField(
+                          controller: row.quantityController,
+                          keyboardType: TextInputType.number,
+                          textAlign: TextAlign.center,
+                          decoration: InputDecoration(
+                            labelText: 'Qty',
+                            filled: true,
+                            fillColor: Colors.white,
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 12,
+                            ),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
+                          onChanged: (val) {
+                            final inputQty = int.tryParse(val) ?? 0;
+                            if (row.selectedStock != null &&
+                                inputQty >
+                                    row.selectedStock!.availableQuantity) {
+                              EasyLoading.showToast(
+                                'Exceeds available quantity',
+                              );
+                              final maxText = row
+                                  .selectedStock!
+                                  .availableQuantity
+                                  .toString();
+                              row.quantityController.value = TextEditingValue(
+                                text: maxText,
+                                selection: TextSelection.collapsed(
+                                  offset: maxText.length,
+                                ),
+                              );
+                            }
+                            setState(() {});
+                          },
                         ),
-                        onChanged: (val) {
-                          // Validation
-                          final inputQty = int.tryParse(val) ?? 0;
-                          if (row.selectedStock != null && inputQty > row.selectedStock!.availableQuantity) {
-                            EasyLoading.showToast('Exceeds available quantity');
-                            row.quantityController.text = row.selectedStock!.availableQuantity.toString();
-                          }
-                          setState(() {});
-                        },
                       ),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.delete, color: Colors.red),
-                      onPressed: () => _removeRow(index),
-                    ),
-                  ],
+                      const SizedBox(width: 2),
+                      IconButton(
+                        icon: const Icon(Icons.delete_outline, color: Colors.red),
+                        onPressed: () => _removeRow(index),
+                      ),
+                    ],
+                  ),
                 );
               },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ProductBatchPickerSheet extends StatefulWidget {
+  final List<StockLevelModel> stockLevels;
+  final int? selectedStockId;
+
+  const _ProductBatchPickerSheet({
+    required this.stockLevels,
+    this.selectedStockId,
+  });
+
+  @override
+  State<_ProductBatchPickerSheet> createState() =>
+      _ProductBatchPickerSheetState();
+}
+
+class _ProductBatchPickerSheetState extends State<_ProductBatchPickerSheet> {
+  final TextEditingController _searchController = TextEditingController();
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final primaryColor = Theme.of(context).primaryColor;
+    final media = MediaQuery.of(context);
+    final availableHeight =
+        media.size.height - media.viewInsets.bottom - media.padding.top - 24;
+    final sheetHeight = availableHeight
+        .clamp(0.0, media.size.height * 0.78)
+        .toDouble();
+
+    final query = _searchController.text.trim().toLowerCase();
+    final filtered = widget.stockLevels.where((stock) {
+      if (query.isEmpty) return true;
+      return stock.productName.toLowerCase().contains(query) ||
+          stock.batchNumber.toLowerCase().contains(query);
+    }).toList();
+
+    return Padding(
+      padding: EdgeInsets.only(bottom: media.viewInsets.bottom),
+      child: SizedBox(
+        height: sheetHeight,
+        child: Column(
+          children: [
+            const SizedBox(height: 10),
+            Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: Colors.grey.shade300,
+                borderRadius: BorderRadius.circular(10),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+              child: Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Select Product & Batch',
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: primaryColor.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Text(
+                      '${filtered.length} items',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: primaryColor,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: TextField(
+                controller: _searchController,
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(
+                  hintText: 'Search product name or batch...',
+                  prefixIcon: Icon(Icons.search, color: primaryColor),
+                  suffixIcon: _searchController.text.isEmpty
+                      ? null
+                      : IconButton(
+                          icon: const Icon(Icons.clear),
+                          onPressed: () {
+                            _searchController.clear();
+                            setState(() {});
+                          },
+                        ),
+                  filled: true,
+                  fillColor: Colors.grey.shade100,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide.none,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Expanded(
+              child: filtered.isEmpty
+                  ? Center(
+                      child: Text(
+                        'No matching products found',
+                        style: TextStyle(color: Colors.grey.shade600),
+                      ),
+                    )
+                  : ListView.separated(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+                      itemCount: filtered.length,
+                      separatorBuilder: (_, _) => const SizedBox(height: 8),
+                      itemBuilder: (context, index) {
+                        final stock = filtered[index];
+                        final isSelected = widget.selectedStockId == stock.id;
+                        final hasStock = stock.availableQuantity > 0;
+                        final badgeBg = hasStock
+                            ? const Color(0xFFDCFCE7)
+                            : Colors.grey.shade200;
+                        final badgeText = hasStock
+                            ? const Color(0xFF14532D)
+                            : Colors.grey.shade700;
+
+                        return Material(
+                          color: isSelected
+                              ? primaryColor.withValues(alpha: 0.08)
+                              : Colors.grey.shade50,
+                          borderRadius: BorderRadius.circular(12),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(12),
+                            onTap: () => Navigator.pop(context, stock),
+                            child: Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: isSelected
+                                      ? primaryColor
+                                      : Colors.grey.shade200,
+                                  width: isSelected ? 1.5 : 1,
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  CircleAvatar(
+                                    radius: 20,
+                                    backgroundColor: primaryColor.withValues(
+                                      alpha: 0.12,
+                                    ),
+                                    child: Icon(
+                                      Icons.medication_outlined,
+                                      color: primaryColor,
+                                      size: 20,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          stock.productName,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w700,
+                                            color: isSelected
+                                                ? primaryColor
+                                                : Colors.grey.shade900,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 4),
+                                        Wrap(
+                                          spacing: 6,
+                                          runSpacing: 4,
+                                          children: [
+                                            Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 7,
+                                                    vertical: 2,
+                                                  ),
+                                              decoration: BoxDecoration(
+                                                color: Colors.blue.shade50,
+                                                borderRadius:
+                                                    BorderRadius.circular(6),
+                                              ),
+                                              child: Text(
+                                                'Batch: ${stock.batchNumber}',
+                                                style: TextStyle(
+                                                  fontSize: 11,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: Colors.blue.shade800,
+                                                ),
+                                              ),
+                                            ),
+                                            if ((stock.expiryDate ?? '')
+                                                .trim()
+                                                .isNotEmpty)
+                                              Text(
+                                                'Exp: ${stock.expiryDate}',
+                                                style: TextStyle(
+                                                  fontSize: 11,
+                                                  color: Colors.grey.shade600,
+                                                ),
+                                              ),
+                                          ],
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 6,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: badgeBg,
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          '${stock.availableQuantity}',
+                                          style: TextStyle(
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.bold,
+                                            color: badgeText,
+                                          ),
+                                        ),
+                                        Text(
+                                          'Avail',
+                                          style: TextStyle(
+                                            fontSize: 10,
+                                            color: badgeText,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  if (isSelected) ...[
+                                    const SizedBox(width: 6),
+                                    Icon(
+                                      Icons.check_circle,
+                                      color: primaryColor,
+                                      size: 20,
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
             ),
           ],
         ),

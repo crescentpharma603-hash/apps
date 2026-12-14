@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart' as flutter;
 import 'package:get/get.dart';

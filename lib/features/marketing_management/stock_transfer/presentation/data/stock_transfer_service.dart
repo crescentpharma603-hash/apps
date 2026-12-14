@@ -24,21 +24,47 @@ class StockTransferService {
   }
 
   Future<List<StockLevelModel>> getStockLevels(int warehouseId) async {
+    final stockLevels = <StockLevelModel>[];
+    final seenIds = <int>{};
     try {
-      Response response = await getHttp('${Endpoints.stockLevels()}?warehouse=$warehouseId&page_size=100');
-      if (response.statusCode == 200) {
+      var page = 1;
+      var hasNext = true;
+      while (hasNext) {
+        final response = await getHttp(
+          '${Endpoints.stockLevels()}?warehouse=$warehouseId&page=$page&page_size=100',
+        );
+        if (response.statusCode != 200) break;
         final body = response.data;
-        final List data = body is Map
-            ? (body['data'] is List
-                ? body['data']
-                : (body['results'] as List? ?? []))
-            : (body is List ? body : []);
-        return data.map((e) => StockLevelModel.fromJson(e)).toList();
+        final nested = body is Map ? body['data'] : null;
+        final pageData = nested is Map ? nested : body;
+        final rawItems = pageData is Map
+            ? (pageData['results'] ??
+                  (pageData['data'] is List ? pageData['data'] : const []))
+            : pageData;
+        final items = rawItems is List ? rawItems : const [];
+        var added = 0;
+        for (final item in items) {
+          if (item is! Map) continue;
+          final parsed = StockLevelModel.fromJson(
+            Map<String, dynamic>.from(item),
+          );
+          if (parsed.id == 0 || seenIds.add(parsed.id)) {
+            stockLevels.add(parsed);
+            added++;
+          }
+        }
+        hasNext =
+            pageData is Map &&
+            pageData['next'] != null &&
+            items.isNotEmpty &&
+            added > 0;
+        page++;
       }
+      return stockLevels;
     } catch (e) {
       AppToast.error('Failed to load stock levels');
     }
-    return [];
+    return stockLevels;
   }
 
   Future<bool> createStockTransfer(CreateTransferRequest request) async {

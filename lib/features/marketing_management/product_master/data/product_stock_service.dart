@@ -5,14 +5,16 @@ import 'models/product_stock_models.dart';
 class ProductStockService {
   final DioSingleton _dioClient = DioSingleton.instance;
   int? totalProductCount;
+  String? lastStockError;
 
   Future<List<ProductMasterModel>> getProducts({
     int page = 1,
-    int pageSize = 10,
+    int pageSize = 100,
     String? search,
     int? categoryId,
   }) async {
     final products = <ProductMasterModel>[];
+    final seenIds = <int>{};
     try {
       var currentPage = page;
       var hasNextPage = true;
@@ -53,14 +55,26 @@ class ProductStockService {
         totalProductCount =
             int.tryParse(rawCount?.toString() ?? '') ?? totalProductCount;
 
-        products.addAll(items.map((item) => ProductMasterModel.fromJson(item)));
-        final next = pageData is Map ? pageData['next'] : null;
-        hasNextPage =
-            items.isNotEmpty &&
-            (next != null ||
-                (totalProductCount != null
-                    ? products.length < totalProductCount!
-                    : items.length >= pageSize));
+        var addedCount = 0;
+        for (final item in items) {
+          if (item is! Map) continue;
+          final parsed = ProductMasterModel.fromJson(
+            Map<String, dynamic>.from(item),
+          );
+          if (parsed.id == 0 || seenIds.add(parsed.id)) {
+            products.add(parsed);
+            addedCount++;
+          }
+        }
+
+        hasNextPage = _hasMorePages(
+          pageData: pageData,
+          itemsCount: items.length,
+          addedCount: addedCount,
+          loadedCount: products.length,
+          totalCount: totalProductCount,
+          pageSize: pageSize,
+        );
         currentPage++;
       }
 
@@ -72,10 +86,12 @@ class ProductStockService {
 
   Future<List<BatchStockLevelModel>> getStockLevels({
     int page = 1,
-    int pageSize = 10,
+    int pageSize = 100,
     String? search,
   }) async {
     final stockLevels = <BatchStockLevelModel>[];
+    final seenIds = <int>{};
+    lastStockError = null;
     try {
       var currentPage = page;
       var hasNextPage = true;
@@ -102,19 +118,61 @@ class ProductStockService {
             : pageData;
         final items = rawItems is List ? rawItems : const [];
 
-        stockLevels.addAll(
-          items.map((item) => BatchStockLevelModel.fromJson(item)),
+        final rawCount = pageData is Map
+            ? (pageData['count'] ??
+                  pageData['total'] ??
+                  pageData['total_count'])
+            : (data is Map ? (data['count'] ?? data['total']) : null);
+        final totalCount = int.tryParse(rawCount?.toString() ?? '');
+
+        var addedCount = 0;
+        for (final item in items) {
+          if (item is! Map) continue;
+          final parsed = BatchStockLevelModel.fromJson(
+            Map<String, dynamic>.from(item),
+          );
+          if (parsed.id == 0 || seenIds.add(parsed.id)) {
+            stockLevels.add(parsed);
+            addedCount++;
+          }
+        }
+
+        hasNextPage = _hasMorePages(
+          pageData: pageData,
+          itemsCount: items.length,
+          addedCount: addedCount,
+          loadedCount: stockLevels.length,
+          totalCount: totalCount,
+          pageSize: pageSize,
         );
-        final next = pageData is Map ? pageData['next'] : null;
-        hasNextPage =
-            items.isNotEmpty && (next != null || items.length >= pageSize);
         currentPage++;
       }
 
       return stockLevels;
     } catch (e) {
+      lastStockError = e.toString();
       return stockLevels;
     }
+  }
+
+  bool _hasMorePages({
+    required dynamic pageData,
+    required int itemsCount,
+    required int addedCount,
+    required int loadedCount,
+    required int? totalCount,
+    required int pageSize,
+  }) {
+    if (itemsCount == 0 || addedCount == 0 || pageData is! Map) {
+      return false;
+    }
+    if (pageData.containsKey('next')) {
+      return pageData['next'] != null;
+    }
+    if (totalCount != null) {
+      return loadedCount < totalCount;
+    }
+    return itemsCount >= pageSize;
   }
 
   Future<List<LowStockProductModel>> getLowStockProducts() async {

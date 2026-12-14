@@ -110,16 +110,6 @@ class _OfficeStockScreenState extends State<OfficeStockScreen>
   int get _physicalUnits =>
       _visibleStockLevels.fold(0, (total, stock) => total + stock.quantity);
 
-  int get _reservedUnits => _visibleStockLevels.fold(
-    0,
-    (total, stock) => total + stock.reservedQuantity,
-  );
-
-  int get _availableUnits => _visibleStockLevels.fold(
-    0,
-    (total, stock) => total + stock.availableQuantity,
-  );
-
   int get _productCount =>
       _visibleStockLevels.map((stock) => stock.product?.id).toSet().length;
 
@@ -168,6 +158,7 @@ class _OfficeStockScreenState extends State<OfficeStockScreen>
                 ),
                 const SizedBox(height: 8),
                 DropdownButtonFormField<int?>(
+                  key: ValueKey(_selectedWarehouseId),
                   initialValue: _selectedWarehouseId,
                   decoration: InputDecoration(
                     labelText: 'Warehouse',
@@ -239,9 +230,8 @@ class _OfficeStockScreenState extends State<OfficeStockScreen>
                 runSpacing: 12,
                 children: [
                   _summaryValue('Products', '$_productCount'),
-                  _summaryValue('Physical', '$_physicalUnits'),
-                  _summaryValue('Reserved', '$_reservedUnits'),
-                  _summaryValue('Sellable', '$_availableUnits'),
+                  _summaryValue('Batches', '${stockLevels.length}'),
+                  _summaryValue('Total Stock', '$_physicalUnits'),
                 ],
               ),
             ),
@@ -276,10 +266,9 @@ class _OfficeStockScreenState extends State<OfficeStockScreen>
         subtitle: Text(
           'Warehouse: ${stock.warehouse?.name ?? "N/A"}'
           '${stock.warehouse?.isOwnerWarehouse == true ? " (Main Stock)" : ""}\n'
-          'Batch: ${stock.batchNumber} · '
-          'Physical: ${stock.quantity} · Reserved: ${stock.reservedQuantity}',
+          'Batch: ${stock.batchNumber}',
         ),
-        isThreeLine: true,
+        isThreeLine: false,
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -287,14 +276,17 @@ class _OfficeStockScreenState extends State<OfficeStockScreen>
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Text(
-                  '${stock.availableQuantity}',
+                  '${stock.quantity}',
                   style: const TextStyle(
                     color: Colors.green,
                     fontSize: 17,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
-                const Text('Available', style: TextStyle(fontSize: 10)),
+                Text(
+                  product?.unit ?? 'Stock',
+                  style: const TextStyle(fontSize: 10),
+                ),
               ],
             ),
             if (widget.onEditStockLevel != null ||
