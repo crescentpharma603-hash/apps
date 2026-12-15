@@ -10,6 +10,7 @@ class AdjustStockScreen extends StatefulWidget {
   final ProductMasterModel? initialProduct;
   final StockWarehouseModel? initialWarehouse;
   final BatchStockLevelModel? initialStockLevel;
+  final List<BatchStockLevelModel>? initialOfficeBatches;
   final String initialMovementType;
 
   const AdjustStockScreen({
@@ -17,6 +18,7 @@ class AdjustStockScreen extends StatefulWidget {
     this.initialProduct,
     this.initialWarehouse,
     this.initialStockLevel,
+    this.initialOfficeBatches,
     this.initialMovementType = 'ADJUSTMENT',
   });
 
@@ -95,16 +97,41 @@ class _AdjustStockScreenState extends State<AdjustStockScreen> {
     _mfgDateController.text = widget.initialStockLevel?.mfgDate ?? '';
     _expiryDateController.text = widget.initialStockLevel?.expiryDate ?? '';
     _rackController.text = widget.initialStockLevel?.rackLocation ?? '';
-    if (widget.initialStockLevel != null) {
-      if (widget.initialMovementType == 'OUT') {
-        _quantityController.text = widget.initialStockLevel!.availableQuantity
-            .toString();
-      } else if (widget.initialMovementType == 'ADJUSTMENT') {
-        _quantityController.text = widget.initialStockLevel!.quantity
-            .toString();
+    _prefillQuantityForMovementType(widget.initialMovementType);
+    _loadInitialData();
+  }
+
+  void _prefillQuantityForMovementType(String movementType) {
+    final officeBatches = widget.initialOfficeBatches;
+    if (officeBatches != null && officeBatches.isNotEmpty) {
+      if (movementType == 'OUT') {
+        final totalAvail = officeBatches.fold<int>(
+          0,
+          (sum, b) => sum + b.availableQuantity,
+        );
+        _quantityController.text = totalAvail.toString();
+        return;
+      }
+      if (movementType == 'ADJUSTMENT') {
+        final totalQty = officeBatches.fold<int>(
+          0,
+          (sum, b) => sum + b.quantity,
+        );
+        _quantityController.text = totalQty.toString();
+        return;
       }
     }
-    _loadInitialData();
+
+    final stock = widget.initialStockLevel;
+    if (stock == null) {
+      _quantityController.clear();
+    } else if (movementType == 'OUT') {
+      _quantityController.text = stock.availableQuantity.toString();
+    } else if (movementType == 'ADJUSTMENT') {
+      _quantityController.text = stock.quantity.toString();
+    } else {
+      _quantityController.clear();
+    }
   }
 
   @override
@@ -623,20 +650,42 @@ class _AdjustStockScreenState extends State<AdjustStockScreen> {
       final int qty = int.parse(_quantityController.text.trim());
 
       if (_selectedMovementType == 'ADJUSTMENT') {
-        final body = {
-          'product_id': _selectedProduct!.id,
-          'warehouse_id': _selectedWarehouse!.id,
-          'batch_number': _batchController.text.trim(),
-          'new_quantity': qty,
-          'reference_no': _refController.text.trim(),
-          'notes': _notesController.text.trim(),
-        };
+        final officeBatches = widget.initialOfficeBatches;
+        final initialProductId =
+            widget.initialStockLevel?.product?.id ?? widget.initialProduct?.id;
+        final matchesInitialOfficeTarget =
+            officeBatches != null &&
+            officeBatches.length > 1 &&
+            _selectedProduct?.id == initialProductId &&
+            _selectedWarehouse?.id == widget.initialStockLevel?.warehouse?.id &&
+            _batchController.text.trim() ==
+                (widget.initialStockLevel?.batchNumber ?? '');
 
-        final response = await _service.submitAdjustment(body);
-        EasyLoading.dismiss();
-        EasyLoading.showSuccess(
-          response['message'] ?? 'Stock adjusted successfully!',
-        );
+        if (matchesInitialOfficeTarget) {
+          final response = await _submitMultiBatchOfficeAdjustment(
+            officeBatches: officeBatches,
+            targetTotalQuantity: qty,
+          );
+          EasyLoading.dismiss();
+          EasyLoading.showSuccess(
+            response['message'] ?? 'Stock adjusted successfully!',
+          );
+        } else {
+          final body = {
+            'product_id': _selectedProduct!.id,
+            'warehouse_id': _selectedWarehouse!.id,
+            'batch_number': _batchController.text.trim(),
+            'new_quantity': qty,
+            'reference_no': _refController.text.trim(),
+            'notes': _notesController.text.trim(),
+          };
+
+          final response = await _service.submitAdjustment(body);
+          EasyLoading.dismiss();
+          EasyLoading.showSuccess(
+            response['message'] ?? 'Stock adjusted successfully!',
+          );
+        }
       } else {
         final body = {
           'product_id': _selectedProduct!.id,
@@ -673,6 +722,61 @@ class _AdjustStockScreenState extends State<AdjustStockScreen> {
         setState(() => _isSubmitting = false);
       }
     }
+  }
+
+  Future<Map<String, dynamic>> _submitMultiBatchOfficeAdjustment({
+    required List<BatchStockLevelModel> officeBatches,
+    required int targetTotalQuantity,
+  }) async {
+    final targetStock = widget.initialStockLevel!;
+    final otherBatches = officeBatches
+        .where(
+          (b) => targetStock.id > 0
+              ? b.id != targetStock.id
+              : (b.batchNumber != targetStock.batchNumber ||
+                    b.warehouse?.id != targetStock.warehouse?.id),
+        )
+        .toList();
+    final otherTotal = otherBatches.fold<int>(0, (sum, b) => sum + b.quantity);
+
+    if (targetTotalQuantity >= otherTotal) {
+      return _service.submitAdjustment({
+        'product_id': _selectedProduct!.id,
+        'warehouse_id': _selectedWarehouse!.id,
+        'batch_number': _batchController.text.trim(),
+        'new_quantity': targetTotalQuantity - otherTotal,
+        'reference_no': _refController.text.trim(),
+        'notes': _notesController.text.trim(),
+      });
+    }
+
+    var lastResponse = await _service.submitAdjustment({
+      'product_id': _selectedProduct!.id,
+      'warehouse_id': _selectedWarehouse!.id,
+      'batch_number': _batchController.text.trim(),
+      'new_quantity': 0,
+      'reference_no': _refController.text.trim(),
+      'notes': _notesController.text.trim(),
+    });
+
+    var remainingToKeep = targetTotalQuantity;
+    for (final batch in otherBatches) {
+      final newBatchQty = remainingToKeep >= batch.quantity
+          ? batch.quantity
+          : remainingToKeep;
+      remainingToKeep -= newBatchQty;
+      if (newBatchQty != batch.quantity) {
+        lastResponse = await _service.submitAdjustment({
+          'product_id': _selectedProduct!.id,
+          'warehouse_id': batch.warehouse?.id ?? _selectedWarehouse!.id,
+          'batch_number': batch.batchNumber,
+          'new_quantity': newBatchQty,
+          'reference_no': _refController.text.trim(),
+          'notes': _notesController.text.trim(),
+        });
+      }
+    }
+    return lastResponse;
   }
 
   String _submissionErrorMessage(Object error) {
@@ -1273,17 +1377,7 @@ class _AdjustStockScreenState extends State<AdjustStockScreen> {
                 if (selected) {
                   setState(() {
                     _selectedMovementType = key;
-                    final stock = widget.initialStockLevel;
-                    if (stock == null) {
-                      _quantityController.clear();
-                    } else if (key == 'ADJUSTMENT') {
-                      _quantityController.text = stock.quantity.toString();
-                    } else if (key == 'OUT') {
-                      _quantityController.text = stock.availableQuantity
-                          .toString();
-                    } else {
-                      _quantityController.clear();
-                    }
+                    _prefillQuantityForMovementType(key);
                   });
                 }
               },

@@ -129,15 +129,37 @@ class _StockTransferScreenState extends State<StockTransferScreen>
     }
 
     List<TransferItemPayload> items = [];
-    for (var row in _transferRows) {
-      if (row.selectedStock == null) continue;
-      final q = int.tryParse(row.quantityController.text) ?? 0;
-      if (q <= 0) continue;
-      items.add(TransferItemPayload(
-        productId: row.selectedStock!.productId,
-        batchNumber: row.selectedStock!.batchNumber,
-        quantity: q,
-      ));
+    final remainingByStockId = {
+      for (final stock in _sourceStockLevels) stock.id: stock.availableQuantity,
+    };
+    for (final row in _transferRows) {
+      final selectedProduct = row.selectedProduct;
+      if (selectedProduct == null) continue;
+      var remainingToAllocate = int.tryParse(row.quantityController.text) ?? 0;
+      if (remainingToAllocate <= 0) continue;
+
+      for (final batch in selectedProduct.batches) {
+        if (remainingToAllocate <= 0) break;
+        final avail = remainingByStockId[batch.id] ?? 0;
+        if (avail <= 0) continue;
+        final take = remainingToAllocate > avail ? avail : remainingToAllocate;
+        remainingByStockId[batch.id] = avail - take;
+        remainingToAllocate -= take;
+        items.add(
+          TransferItemPayload(
+            productId: batch.productId,
+            batchNumber: batch.batchNumber,
+            quantity: take,
+          ),
+        );
+      }
+
+      if (remainingToAllocate > 0) {
+        EasyLoading.showToast(
+          'Not enough available stock for ${selectedProduct.productName}',
+        );
+        return;
+      }
     }
 
     if (items.isEmpty) {
@@ -543,6 +565,34 @@ class _StockTransferScreenState extends State<StockTransferScreen>
     );
   }
 
+  List<_GroupedTransferProduct> get _groupedProducts {
+    final grouped = <int, List<StockLevelModel>>{};
+    for (final stock in _sourceStockLevels) {
+      grouped.putIfAbsent(stock.productId, () => []).add(stock);
+    }
+    return grouped.entries.map((entry) {
+      final batches = List<StockLevelModel>.of(entry.value)
+        ..sort((a, b) {
+          final aExp = (a.expiryDate ?? '').trim();
+          final bExp = (b.expiryDate ?? '').trim();
+          if (aExp.isEmpty && bExp.isEmpty) return 0;
+          if (aExp.isEmpty) return 1;
+          if (bExp.isEmpty) return -1;
+          return aExp.compareTo(bExp);
+        });
+      final totalAvailable = batches.fold<int>(
+        0,
+        (sum, batch) => sum + batch.availableQuantity,
+      );
+      return _GroupedTransferProduct(
+        productId: entry.key,
+        productName: batches.first.productName,
+        totalAvailableQuantity: totalAvailable,
+        batches: batches,
+      );
+    }).toList();
+  }
+
   Future<void> _openProductPicker(_TransferRowData row) async {
     if (_selectedSourceWarehouse == null) {
       EasyLoading.showToast('Please select source warehouse first');
@@ -552,27 +602,28 @@ class _StockTransferScreenState extends State<StockTransferScreen>
       EasyLoading.showToast('Loading warehouse stock...');
       return;
     }
-    if (_sourceStockLevels.isEmpty) {
+    final products = _groupedProducts;
+    if (products.isEmpty) {
       EasyLoading.showToast('No stock available in this warehouse');
       return;
     }
 
-    final picked = await showModalBottomSheet<StockLevelModel>(
+    final picked = await showModalBottomSheet<_GroupedTransferProduct>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (_) => _ProductBatchPickerSheet(
-        stockLevels: _sourceStockLevels,
-        selectedStockId: row.selectedStock?.id,
+      builder: (_) => _ProductPickerSheet(
+        products: products,
+        selectedProductId: row.selectedProduct?.productId,
       ),
     );
 
     if (picked != null && mounted) {
       setState(() {
-        row.selectedStock = picked;
+        row.selectedProduct = picked;
         row.quantityController.clear();
       });
     }
@@ -580,6 +631,10 @@ class _StockTransferScreenState extends State<StockTransferScreen>
 
   Widget _buildProductList() {
     final primaryColor = Theme.of(context).primaryColor;
+    final groupedProducts = _groupedProducts;
+    final groupedById = {
+      for (final product in groupedProducts) product.productId: product,
+    };
     return Card(
       elevation: 2,
       child: Padding(
@@ -611,12 +666,13 @@ class _StockTransferScreenState extends State<StockTransferScreen>
               itemBuilder: (context, index) {
                 final row = _transferRows[index];
 
-                // Ensure selectedStock still exists in _sourceStockLevels
-                if (row.selectedStock != null && !_sourceStockLevels.any((s) => s.id == row.selectedStock!.id)) {
-                  row.selectedStock = null;
+                // Keep selected product synced with latest grouped stock
+                if (row.selectedProduct != null) {
+                  row.selectedProduct =
+                      groupedById[row.selectedProduct!.productId];
                 }
 
-                final selected = row.selectedStock;
+                final selected = row.selectedProduct;
                 return Container(
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
@@ -652,7 +708,7 @@ class _StockTransferScreenState extends State<StockTransferScreen>
                                       ? Text(
                                           _selectedSourceWarehouse == null
                                               ? 'Select source warehouse first'
-                                              : 'Select Product & Batch',
+                                              : 'Select Product',
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                           style: TextStyle(
@@ -676,7 +732,7 @@ class _StockTransferScreenState extends State<StockTransferScreen>
                                             ),
                                             const SizedBox(height: 2),
                                             Text(
-                                              'Batch: ${selected.batchNumber} · Avail: ${selected.availableQuantity}',
+                                              'Total Avail: ${selected.totalAvailableQuantity}',
                                               maxLines: 1,
                                               overflow: TextOverflow.ellipsis,
                                               style: TextStyle(
@@ -720,15 +776,15 @@ class _StockTransferScreenState extends State<StockTransferScreen>
                           ),
                           onChanged: (val) {
                             final inputQty = int.tryParse(val) ?? 0;
-                            if (row.selectedStock != null &&
+                            if (row.selectedProduct != null &&
                                 inputQty >
-                                    row.selectedStock!.availableQuantity) {
+                                    row.selectedProduct!.totalAvailableQuantity) {
                               EasyLoading.showToast(
                                 'Exceeds available quantity',
                               );
                               final maxText = row
-                                  .selectedStock!
-                                  .availableQuantity
+                                  .selectedProduct!
+                                  .totalAvailableQuantity
                                   .toString();
                               row.quantityController.value = TextEditingValue(
                                 text: maxText,
@@ -758,21 +814,34 @@ class _StockTransferScreenState extends State<StockTransferScreen>
   }
 }
 
-class _ProductBatchPickerSheet extends StatefulWidget {
-  final List<StockLevelModel> stockLevels;
-  final int? selectedStockId;
+class _GroupedTransferProduct {
+  final int productId;
+  final String productName;
+  final int totalAvailableQuantity;
+  final List<StockLevelModel> batches;
 
-  const _ProductBatchPickerSheet({
-    required this.stockLevels,
-    this.selectedStockId,
+  const _GroupedTransferProduct({
+    required this.productId,
+    required this.productName,
+    required this.totalAvailableQuantity,
+    required this.batches,
+  });
+}
+
+class _ProductPickerSheet extends StatefulWidget {
+  final List<_GroupedTransferProduct> products;
+  final int? selectedProductId;
+
+  const _ProductPickerSheet({
+    required this.products,
+    this.selectedProductId,
   });
 
   @override
-  State<_ProductBatchPickerSheet> createState() =>
-      _ProductBatchPickerSheetState();
+  State<_ProductPickerSheet> createState() => _ProductPickerSheetState();
 }
 
-class _ProductBatchPickerSheetState extends State<_ProductBatchPickerSheet> {
+class _ProductPickerSheetState extends State<_ProductPickerSheet> {
   final TextEditingController _searchController = TextEditingController();
 
   @override
@@ -792,10 +861,9 @@ class _ProductBatchPickerSheetState extends State<_ProductBatchPickerSheet> {
         .toDouble();
 
     final query = _searchController.text.trim().toLowerCase();
-    final filtered = widget.stockLevels.where((stock) {
+    final filtered = widget.products.where((product) {
       if (query.isEmpty) return true;
-      return stock.productName.toLowerCase().contains(query) ||
-          stock.batchNumber.toLowerCase().contains(query);
+      return product.productName.toLowerCase().contains(query);
     }).toList();
 
     return Padding(
@@ -819,7 +887,7 @@ class _ProductBatchPickerSheetState extends State<_ProductBatchPickerSheet> {
                 children: [
                   const Expanded(
                     child: Text(
-                      'Select Product & Batch',
+                      'Select Product',
                       style: TextStyle(
                         fontSize: 17,
                         fontWeight: FontWeight.bold,
@@ -836,7 +904,7 @@ class _ProductBatchPickerSheetState extends State<_ProductBatchPickerSheet> {
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: Text(
-                      '${filtered.length} items',
+                      '${filtered.length} products',
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
@@ -853,7 +921,7 @@ class _ProductBatchPickerSheetState extends State<_ProductBatchPickerSheet> {
                 controller: _searchController,
                 onChanged: (_) => setState(() {}),
                 decoration: InputDecoration(
-                  hintText: 'Search product name or batch...',
+                  hintText: 'Search product name...',
                   prefixIcon: Icon(Icons.search, color: primaryColor),
                   suffixIcon: _searchController.text.isEmpty
                       ? null
@@ -891,9 +959,10 @@ class _ProductBatchPickerSheetState extends State<_ProductBatchPickerSheet> {
                       itemCount: filtered.length,
                       separatorBuilder: (_, _) => const SizedBox(height: 8),
                       itemBuilder: (context, index) {
-                        final stock = filtered[index];
-                        final isSelected = widget.selectedStockId == stock.id;
-                        final hasStock = stock.availableQuantity > 0;
+                        final product = filtered[index];
+                        final isSelected =
+                            widget.selectedProductId == product.productId;
+                        final hasStock = product.totalAvailableQuantity > 0;
                         final badgeBg = hasStock
                             ? const Color(0xFFDCFCE7)
                             : Colors.grey.shade200;
@@ -908,7 +977,7 @@ class _ProductBatchPickerSheetState extends State<_ProductBatchPickerSheet> {
                           borderRadius: BorderRadius.circular(12),
                           child: InkWell(
                             borderRadius: BorderRadius.circular(12),
-                            onTap: () => Navigator.pop(context, stock),
+                            onTap: () => Navigator.pop(context, product),
                             child: Container(
                               padding: const EdgeInsets.all(12),
                               decoration: BoxDecoration(
@@ -935,60 +1004,17 @@ class _ProductBatchPickerSheetState extends State<_ProductBatchPickerSheet> {
                                   ),
                                   const SizedBox(width: 12),
                                   Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          stock.productName,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            fontSize: 14,
-                                            fontWeight: FontWeight.w700,
-                                            color: isSelected
-                                                ? primaryColor
-                                                : Colors.grey.shade900,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 4),
-                                        Wrap(
-                                          spacing: 6,
-                                          runSpacing: 4,
-                                          children: [
-                                            Container(
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                    horizontal: 7,
-                                                    vertical: 2,
-                                                  ),
-                                              decoration: BoxDecoration(
-                                                color: Colors.blue.shade50,
-                                                borderRadius:
-                                                    BorderRadius.circular(6),
-                                              ),
-                                              child: Text(
-                                                'Batch: ${stock.batchNumber}',
-                                                style: TextStyle(
-                                                  fontSize: 11,
-                                                  fontWeight: FontWeight.w600,
-                                                  color: Colors.blue.shade800,
-                                                ),
-                                              ),
-                                            ),
-                                            if ((stock.expiryDate ?? '')
-                                                .trim()
-                                                .isNotEmpty)
-                                              Text(
-                                                'Exp: ${stock.expiryDate}',
-                                                style: TextStyle(
-                                                  fontSize: 11,
-                                                  color: Colors.grey.shade600,
-                                                ),
-                                              ),
-                                          ],
-                                        ),
-                                      ],
+                                    child: Text(
+                                      product.productName,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 14.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: isSelected
+                                            ? primaryColor
+                                            : Colors.grey.shade900,
+                                      ),
                                     ),
                                   ),
                                   const SizedBox(width: 8),
@@ -1005,7 +1031,7 @@ class _ProductBatchPickerSheetState extends State<_ProductBatchPickerSheet> {
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
                                         Text(
-                                          '${stock.availableQuantity}',
+                                          '${product.totalAvailableQuantity}',
                                           style: TextStyle(
                                             fontSize: 14,
                                             fontWeight: FontWeight.bold,
@@ -1046,11 +1072,11 @@ class _ProductBatchPickerSheetState extends State<_ProductBatchPickerSheet> {
 }
 
 class _TransferRowData {
-  StockLevelModel? selectedStock;
+  _GroupedTransferProduct? selectedProduct;
   final TextEditingController quantityController = TextEditingController();
 
   void clearSelection() {
-    selectedStock = null;
+    selectedProduct = null;
     quantityController.clear();
   }
 

@@ -5,7 +5,6 @@ import '../data/models/product_stock_models.dart';
 import '../data/product_stock_service.dart';
 import 'adjust_stock_screen.dart';
 import 'office_stock_screen.dart';
-import 'product_stock_locations_screen.dart';
 import '../../stock_transfer/presentation/stock_transfer_screen.dart';
 
 enum _ProductAction { edit, stockIn, editStock, stockOut, delete }
@@ -545,6 +544,7 @@ class _ProductStockMasterScreenState extends State<ProductStockMasterScreen>
     if (!mounted) return;
 
     BatchStockLevelModel? selectedStock;
+    final officeBatches = _officeBatchesForProduct(product.id);
     if (initialMovementType != 'IN') {
       final allProductStocks = _stockLevels
           .where((stock) => stock.product?.id == product.id)
@@ -558,21 +558,15 @@ class _ProductStockMasterScreenState extends State<ProductStockMasterScreen>
         EasyLoading.showToast('No available stock to remove');
         return;
       }
-      if (productStocks.length == 1) {
-        selectedStock = productStocks.first;
-      } else if (productStocks.length > 1) {
-        selectedStock = await Navigator.push<BatchStockLevelModel>(
-          context,
-          MaterialPageRoute(
-            builder: (context) => ProductStockLocationsScreen(
-              product: product,
-              stockLevels: productStocks,
-              movementType: initialMovementType,
-              onStockDeleted: _loadAllData,
-            ),
+      if (productStocks.isNotEmpty) {
+        selectedStock = productStocks.firstWhere(
+          (stock) =>
+              stock.warehouse?.isOwnerWarehouse != true && stock.quantity > 0,
+          orElse: () => productStocks.firstWhere(
+            (stock) => stock.warehouse?.isOwnerWarehouse != true,
+            orElse: () => productStocks.first,
           ),
         );
-        if (selectedStock == null) return;
       }
     }
 
@@ -583,6 +577,10 @@ class _ProductStockMasterScreenState extends State<ProductStockMasterScreen>
         builder: (context) => AdjustStockScreen(
           initialProduct: product,
           initialStockLevel: selectedStock,
+          initialOfficeBatches:
+              initialMovementType != 'IN' && officeBatches.isNotEmpty
+              ? officeBatches
+              : null,
           initialMovementType: initialMovementType,
         ),
       ),
