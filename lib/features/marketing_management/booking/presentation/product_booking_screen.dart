@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_easyloading/flutter_easyloading.dart';
 import '../../../../networks/api_acess.dart';
@@ -52,6 +52,7 @@ class _ProductBookingScreenState extends State<ProductBookingScreen> {
   final _batchController = TextEditingController();
 
   Timer? _debounce;
+  Timer? _customerDebounce;
   bool _showCustomerResults = false;
   bool _showProductResults = false;
 
@@ -64,6 +65,12 @@ class _ProductBookingScreenState extends State<ProductBookingScreen> {
   void initState() {
     super.initState();
     getWarehousesRx.fetchWarehouses();
+    // Show cached customers immediately and preload if empty.
+    if (getCustomersRx.hasCache) {
+      getCustomersRx.showCached();
+    } else {
+      getCustomersRx.fetchCustomers().catchError((_) {});
+    }
     _fetchBookings(reset: true);
     _scrollController.addListener(_onScroll);
   }
@@ -71,6 +78,7 @@ class _ProductBookingScreenState extends State<ProductBookingScreen> {
   @override
   void dispose() {
     _debounce?.cancel();
+    _customerDebounce?.cancel();
     _scrollController.dispose();
     _customerSearchController.dispose();
     _productSearchController.dispose();
@@ -218,20 +226,49 @@ class _ProductBookingScreenState extends State<ProductBookingScreen> {
     final futures = <Future<dynamic>>[
       getWarehousesRx.fetchWarehouses(),
       getProductsRx.fetchProducts(),
-      getCustomersRx.fetchCustomers(),
+      getCustomersRx.fetchCustomers(forceRefresh: true),
     ];
     await Future.wait(futures);
   }
 
   // ───────────────────── Search Helpers ─────────────────────
 
-  void _searchCustomers(String query) {
-    if (_debounce?.isActive ?? false) _debounce!.cancel();
-    _debounce = Timer(const Duration(milliseconds: 500), () {
-      if (query.isNotEmpty) {
-        getCustomersRx.fetchCustomers(searchQuery: query);
-        setState(() => _showCustomerResults = true);
+  void _openCustomerList() {
+    if (_selectedCustomer != null) return;
+    setState(() => _showCustomerResults = true);
+    final query = _customerSearchController.text.trim();
+    if (query.isEmpty) {
+      if (getCustomersRx.hasCache) {
+        getCustomersRx.showCached();
+      } else {
+        getCustomersRx.fetchCustomers().catchError((_) {});
       }
+    } else {
+      getCustomersRx.filterCached(query);
+    }
+  }
+
+  void _searchCustomers(String query) {
+    final trimmed = query.trim();
+    setState(() {
+      _selectedCustomer = null;
+      _showCustomerResults = true;
+    });
+    _customerDebounce?.cancel();
+
+    if (trimmed.isEmpty) {
+      if (getCustomersRx.hasCache) {
+        getCustomersRx.showCached();
+      } else {
+        getCustomersRx.fetchCustomers().catchError((_) {});
+      }
+      return;
+    }
+
+    getCustomersRx.filterCached(trimmed);
+    _customerDebounce = Timer(const Duration(milliseconds: 250), () {
+      if (!mounted) return;
+      getCustomersRx.fetchCustomers(searchQuery: trimmed).catchError((_) {});
     });
   }
 
@@ -421,91 +458,175 @@ class _ProductBookingScreenState extends State<ProductBookingScreen> {
   // ───────────────────── UI Sections ─────────────────────
 
   Widget _buildCustomerSection() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const Text(
-          'Customer / Pharmacy',
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-        ),
-        const SizedBox(height: 8),
-        TextField(
-          controller: _customerSearchController,
-          decoration: InputDecoration(
-            labelText: 'Search Customer',
-            prefixIcon: const Icon(Icons.search),
-            border: const OutlineInputBorder(),
+    return TapRegion(
+      onTapOutside: (_) {
+        if (_showCustomerResults) {
+          setState(() => _showCustomerResults = false);
+        }
+      },
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'Customer / Pharmacy',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
           ),
-          onChanged: (query) {
-            if (query.isEmpty) {
-              setState(() {
-                _showCustomerResults = false;
-                _selectedCustomer = null;
-              });
-            } else {
-              _searchCustomers(query);
-            }
-          },
-        ),
-        if (_showCustomerResults && _selectedCustomer == null)
-          StreamBuilder<List<CustomerModel>>(
-            stream: getCustomersRx.getCustomersData,
-            builder: (context, snapshot) {
-              final customers = snapshot.data ?? [];
-              if (customers.isEmpty) {
-                return const Padding(
-                  padding: EdgeInsets.all(8),
-                  child: Text('No customers found.'),
-                );
-              }
-              return Container(
-                height: 160,
-                decoration: BoxDecoration(
-                  border: Border.all(color: Colors.grey.shade300),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: ListView.builder(
-                  itemCount: customers.length,
-                  itemBuilder: (context, index) {
-                    final c = customers[index];
-                    return ListTile(
-                      title: Text(c.name ?? 'Unknown'),
-                      subtitle: Text(c.phone ?? c.address ?? ''),
-                      onTap: () => _selectCustomer(c),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _customerSearchController,
+            onTap: _openCustomerList,
+            decoration: InputDecoration(
+              labelText: 'Search Customer',
+              hintText: 'Tap to select or search customer...',
+              prefixIcon: const Icon(Icons.search),
+              suffixIcon: _customerSearchController.text.isNotEmpty
+                  ? IconButton(
+                      icon: const Icon(Icons.close, size: 18),
+                      onPressed: () {
+                        setState(() {
+                          _selectedCustomer = null;
+                          _customerSearchController.clear();
+                          _showCustomerResults = true;
+                        });
+                        if (getCustomersRx.hasCache) {
+                          getCustomersRx.showCached();
+                        } else {
+                          getCustomersRx.fetchCustomers().catchError((_) {});
+                        }
+                      },
+                    )
+                  : IconButton(
+                      icon: Icon(
+                        _showCustomerResults
+                            ? Icons.keyboard_arrow_up
+                            : Icons.keyboard_arrow_down,
+                      ),
+                      onPressed: () {
+                        if (_showCustomerResults) {
+                          setState(() => _showCustomerResults = false);
+                        } else {
+                          _openCustomerList();
+                        }
+                      },
+                    ),
+              border: const OutlineInputBorder(),
+            ),
+            onChanged: _searchCustomers,
+          ),
+          if (_showCustomerResults && _selectedCustomer == null)
+            ValueListenableBuilder<bool>(
+              valueListenable: getCustomersRx.isLoading,
+              builder: (context, isLoadingCustomers, _) {
+                return StreamBuilder<List<CustomerModel>>(
+                  stream: getCustomersRx.getCustomersData,
+                  builder: (context, snapshot) {
+                    final customers = snapshot.data ?? [];
+                    if (isLoadingCustomers && customers.isEmpty) {
+                      return Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          border: Border.all(color: Colors.grey.shade300),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: const Row(
+                          children: [
+                            SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                            SizedBox(width: 10),
+                            Text('Loading customers...'),
+                          ],
+                        ),
+                      );
+                    }
+                    if (customers.isEmpty) {
+                      return Padding(
+                        padding: const EdgeInsets.all(8),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            const Text('No customers found.'),
+                            TextButton.icon(
+                              onPressed: () {
+                                final query = _customerSearchController.text
+                                    .trim();
+                                getCustomersRx
+                                    .fetchCustomers(
+                                      searchQuery: query.isEmpty ? null : query,
+                                      forceRefresh: true,
+                                    )
+                                    .catchError((_) {});
+                              },
+                              icon: const Icon(Icons.refresh, size: 16),
+                              label: const Text('Retry'),
+                            ),
+                          ],
+                        ),
+                      );
+                    }
+                    return Container(
+                      constraints: const BoxConstraints(maxHeight: 200),
+                      decoration: BoxDecoration(
+                        border: Border.all(color: Colors.grey.shade300),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (isLoadingCustomers)
+                            const LinearProgressIndicator(minHeight: 2),
+                          Flexible(
+                            child: ListView.builder(
+                              shrinkWrap: true,
+                              itemCount: customers.length,
+                              itemBuilder: (context, index) {
+                                final c = customers[index];
+                                return ListTile(
+                                  title: Text(c.name ?? 'Unknown'),
+                                  subtitle: Text(c.phone ?? c.address ?? ''),
+                                  onTap: () => _selectCustomer(c),
+                                );
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
                     );
                   },
-                ),
-              );
-            },
-          ),
-        if (_selectedCustomer != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Row(
-              children: [
-                const Icon(Icons.check_circle, color: Colors.green, size: 20),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    'Selected: ${_selectedCustomer!.name ?? 'Unknown'}',
-                    style: const TextStyle(fontWeight: FontWeight.bold),
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.clear, color: Colors.red, size: 20),
-                  onPressed: () {
-                    setState(() {
-                      _selectedCustomer = null;
-                      _customerSearchController.clear();
-                      _showCustomerResults = false;
-                    });
-                  },
-                ),
-              ],
+                );
+              },
             ),
-          ),
-      ],
+          if (_selectedCustomer != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Row(
+                children: [
+                  const Icon(Icons.check_circle, color: Colors.green, size: 20),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Selected: ${_selectedCustomer!.name ?? 'Unknown'}',
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.clear, color: Colors.red, size: 20),
+                    onPressed: () {
+                      setState(() {
+                        _selectedCustomer = null;
+                        _customerSearchController.clear();
+                        _showCustomerResults = false;
+                      });
+                    },
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
     );
   }
 
@@ -517,14 +638,16 @@ class _ProductBookingScreenState extends State<ProductBookingScreen> {
             !snapshot.hasData) {
           return const Center(child: CircularProgressIndicator());
         }
-        final warehouses = snapshot.data ?? [];
+        final warehouses = (snapshot.data ?? [])
+            .where((w) => !w.isOwnerWarehouse)
+            .toList();
         if (warehouses.isEmpty) {
           return const Padding(
             padding: EdgeInsets.all(8),
             child: Text('No delivery branches available.'),
           );
         }
-        if (_selectedWarehouse == null && warehouses.isNotEmpty) {
+        if (_selectedWarehouse == null || _selectedWarehouse!.isOwnerWarehouse) {
           _selectedWarehouse = warehouses.first;
         }
         return DropdownButtonFormField<WarehouseModel>(

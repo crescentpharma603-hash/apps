@@ -1,5 +1,7 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:rxdart/rxdart.dart';
+import '../../../../../helpers/di.dart';
 import '../../../../../networks/dio/dio.dart';
 import '../../../../../networks/endpoints.dart';
 import '../../../../../networks/rx_base.dart';
@@ -8,24 +10,186 @@ import '../presentation/model/pos_models.dart';
 class GetCustomersRx extends RxResponseInt<List<CustomerModel>> {
   GetCustomersRx({required super.empty, required super.dataFetcher});
 
+  static const String _cacheStorageKey = 'cached_customers_v1';
+
+  final ValueNotifier<bool> isLoading = ValueNotifier<bool>(false);
+  List<CustomerModel> _cachedCustomers = [];
+  bool _cacheHydrated = false;
+  Future<void>? _inFlightInitialFetch;
+  CancelToken? _searchCancelToken;
+
   ValueStream<List<CustomerModel>> get getCustomersData => dataFetcher.stream;
 
-  Future<void> fetchCustomers({String? searchQuery}) async {
+  void _ensurePersistedCacheLoaded() {
+    if (_cacheHydrated) return;
+    _cacheHydrated = true;
     try {
-      String path = Endpoints.searchCustomers();
-      if (searchQuery != null && searchQuery.isNotEmpty) {
-        path += "?search=$searchQuery";
+      final raw = appData.read(_cacheStorageKey);
+      if (raw is List && raw.isNotEmpty) {
+        _cachedCustomers = raw
+            .whereType<Map>()
+            .map((e) => CustomerModel.fromJson(Map<String, dynamic>.from(e)))
+            .toList();
+        if (_cachedCustomers.isNotEmpty &&
+            (dataFetcher.valueOrNull == null ||
+                dataFetcher.valueOrNull!.isEmpty)) {
+          handleSuccessWithReturn(List<CustomerModel>.from(_cachedCustomers));
+        }
       }
-      Response response = await getHttp(path);
+    } catch (_) {
+      // Ignore corrupted local cache and fall back to network fetch.
+    }
+  }
+
+  void _persistCache(List<CustomerModel> customers) {
+    try {
+      appData.write(
+        _cacheStorageKey,
+        customers.map((c) => c.toJson()).toList(),
+      );
+    } catch (_) {}
+  }
+
+  bool get hasCache {
+    _ensurePersistedCacheLoaded();
+    return _cachedCustomers.isNotEmpty;
+  }
+
+  void showCached() {
+    _ensurePersistedCacheLoaded();
+    if (_cachedCustomers.isNotEmpty) {
+      handleSuccessWithReturn(List<CustomerModel>.from(_cachedCustomers));
+    }
+  }
+
+  /// Immediately emits locally filtered customers from cache while a server
+  /// search runs in parallel.
+  void filterCached(String query) {
+    _ensurePersistedCacheLoaded();
+    final normalized = query.trim().toLowerCase();
+    if (normalized.isEmpty) {
+      showCached();
+      return;
+    }
+    if (_cachedCustomers.isEmpty) return;
+
+    final matches = _cachedCustomers.where((customer) {
+      final name = customer.name?.toLowerCase() ?? '';
+      final phone = customer.phone?.toLowerCase() ?? '';
+      final address = customer.address?.toLowerCase() ?? '';
+      final code = customer.customerCode?.toLowerCase() ?? '';
+      return name.contains(normalized) ||
+          phone.contains(normalized) ||
+          address.contains(normalized) ||
+          code.contains(normalized);
+    }).toList();
+
+    handleSuccessWithReturn(matches);
+  }
+
+  List<CustomerModel> _parseCustomers(dynamic data) {
+    final List<dynamic> results;
+    if (data is Map) {
+      final raw = data['results'] ?? data['data'] ?? const [];
+      results = raw is List ? raw : const [];
+    } else if (data is List) {
+      results = data;
+    } else {
+      results = const [];
+    }
+    return results
+        .whereType<Map>()
+        .map((e) => CustomerModel.fromJson(Map<String, dynamic>.from(e)))
+        .toList();
+  }
+
+  Future<void> fetchCustomers({
+    String? searchQuery,
+    bool forceRefresh = false,
+  }) async {
+    _ensurePersistedCacheLoaded();
+    final trimmedQuery = searchQuery?.trim() ?? '';
+
+    if (trimmedQuery.isEmpty) {
+      if (!forceRefresh && _cachedCustomers.isNotEmpty) {
+        showCached();
+        return;
+      }
+      if (_inFlightInitialFetch != null && !forceRefresh) {
+        await _inFlightInitialFetch;
+        return;
+      }
+
+      final future = _fetchInitialCustomers();
+      _inFlightInitialFetch = future;
+      try {
+        await future;
+      } finally {
+        if (identical(_inFlightInitialFetch, future)) {
+          _inFlightInitialFetch = null;
+        }
+      }
+      return;
+    }
+
+    _searchCancelToken?.cancel('Superseded by newer customer search');
+    final cancelToken = CancelToken();
+    _searchCancelToken = cancelToken;
+
+    isLoading.value = true;
+    try {
+      final response = await DioSingleton.instance.dio.get(
+        Endpoints.searchCustomers(),
+        queryParameters: {'search': trimmedQuery},
+        cancelToken: cancelToken,
+      );
+      if (cancelToken.isCancelled) return;
+
       if (response.statusCode == 200) {
-        final List<dynamic> results = response.data['results'] ?? response.data['data'] ?? [];
-        final parsed = results.map((e) => CustomerModel.fromJson(e)).toList();
+        final parsed = _parseCustomers(response.data);
         handleSuccessWithReturn(parsed);
       } else {
         handleErrorWithReturn('Failed to fetch customers');
       }
+    } on DioException catch (e) {
+      if (e.type == DioExceptionType.cancel) return;
+      handleErrorWithReturn(e);
     } catch (e) {
       handleErrorWithReturn(e);
+    } finally {
+      if (identical(_searchCancelToken, cancelToken)) {
+        isLoading.value = false;
+      }
+    }
+  }
+
+  Future<void> _fetchInitialCustomers() async {
+    isLoading.value = true;
+    try {
+      final response = await DioSingleton.instance.dio.get(
+        Endpoints.searchCustomers(),
+        queryParameters: {'page_size': 30},
+        cancelToken: DioSingleton.cancelToken,
+      );
+      if (response.statusCode == 200) {
+        final parsed = _parseCustomers(response.data);
+        _cachedCustomers = parsed;
+        _persistCache(parsed);
+        handleSuccessWithReturn(List<CustomerModel>.from(parsed));
+      } else if (_cachedCustomers.isEmpty) {
+        handleErrorWithReturn('Failed to fetch customers');
+      }
+    } on DioException catch (e) {
+      if (e.type == DioExceptionType.cancel) return;
+      if (_cachedCustomers.isEmpty) {
+        handleErrorWithReturn(e);
+      }
+    } catch (e) {
+      if (_cachedCustomers.isEmpty) {
+        handleErrorWithReturn(e);
+      }
+    } finally {
+      isLoading.value = false;
     }
   }
 }
@@ -36,9 +200,9 @@ ValueStream<List<StockLevelModel>> get getStockLevels => dataFetcher.stream;
 
 Future<void> fetchStockLevels({int? productId}) async {
   try {
-    String path = Endpoints.stockLevels();
+    String path = '${Endpoints.stockLevels()}?page_size=200';
     if (productId != null) {
-      path += '?product=$productId';
+      path += '&product=$productId';
     }
 
     Response response = await getHttp(path);
@@ -137,7 +301,7 @@ class GetWarehousesRx extends RxResponseInt<List<WarehouseModel>> {
 
   Future<void> fetchWarehouses() async {
     try {
-      Response response = await getHttp(Endpoints.listWarehouses());
+      Response response = await getHttp('${Endpoints.listWarehouses()}?page_size=100');
       if (response.statusCode == 200) {
         List<dynamic> results = [];
 

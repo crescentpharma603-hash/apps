@@ -58,16 +58,26 @@ class _PosCartItem {
   double get netAmount => amountAfterDiscount + vatAmount;
   double get totalPrice => netAmount;
 
-  Map<String, dynamic> toJson() => {
-    "productId": product.id,
-    "warehouseId": warehouse.id,
-    "batchNumber": batchNumber.isEmpty ? "BATCH-DEFAULT" : batchNumber,
-    "quantity": quantity,
-    "unitPrice": unitPrice.toStringAsFixed(2),
-    "vatPercentage": vatPercentage.toStringAsFixed(2),
-    "discountPercentage": discountPercentage.toStringAsFixed(2),
-    "priceType": priceType, // ✅ NEW
-  };
+  Map<String, dynamic> toJson() {
+    final normalizedBatch = batchNumber.trim();
+    return {
+      "productId": product.id,
+      "product": product.id,
+      "warehouseId": warehouse.id,
+      "warehouse": warehouse.id,
+      "batchNumber": normalizedBatch,
+      "batch_number": normalizedBatch,
+      "quantity": quantity,
+      "unitPrice": unitPrice.toStringAsFixed(2),
+      "unit_price": unitPrice.toStringAsFixed(2),
+      "vatPercentage": vatPercentage.toStringAsFixed(2),
+      "vat_percentage": vatPercentage.toStringAsFixed(2),
+      "discountPercentage": discountPercentage.toStringAsFixed(2),
+      "discount_percentage": discountPercentage.toStringAsFixed(2),
+      "priceType": priceType,
+      "price_type": priceType,
+    };
+  }
 }
 
 class PosDraft {
@@ -109,6 +119,7 @@ class _PosScreenState extends State<PosScreen> {
   // ✅ NEW: Stock and price type variables (ADD THESE HERE)
   List<StockLevelModel> _availableStock = [];
   StockLevelModel? _selectedStock;
+  bool _hasOnlyGodownStock = false;
   String _priceType = 'TP'; // TP or MRP
   bool _isLoadingStock = false;
   StreamSubscription? _stockSubscription;
@@ -120,6 +131,7 @@ class _PosScreenState extends State<PosScreen> {
   final _discountValueController = TextEditingController(text: '0');
 
   Timer? _debounce;
+  Timer? _customerDebounce;
   bool _showCustomerResults = false;
   bool _showProductResults = false;
 
@@ -128,6 +140,7 @@ class _PosScreenState extends State<PosScreen> {
   @override
   void dispose() {
     _debounce?.cancel();
+    _customerDebounce?.cancel();
     _stockSubscription?.cancel(); // ✅ ADD THIS
     _customerSearchController.dispose();
     _productSearchController.dispose();
@@ -144,6 +157,12 @@ class _PosScreenState extends State<PosScreen> {
     print('🔵 resumeDraft: ${widget.resumeDraft}');
 
     getWarehousesRx.fetchWarehouses();
+    // Show cached customers immediately and refresh in background if needed.
+    if (getCustomersRx.hasCache) {
+      getCustomersRx.showCached();
+    } else {
+      getCustomersRx.fetchCustomers().catchError((_) {});
+    }
 
     // Resume draft if provided
     if (widget.resumeDraft != null) {
@@ -170,9 +189,9 @@ class _PosScreenState extends State<PosScreen> {
         }
         final updatedWarehouses =
             getWarehousesRx.getWarehousesData.valueOrNull ?? [];
-        if (updatedWarehouses.isNotEmpty) {
-          _selectedWarehouse = updatedWarehouses.first;
-        }
+        _selectedWarehouse = updatedWarehouses.firstWhereOrNull(
+          (w) => w.id != null && !w.isOwnerWarehouse,
+        );
       }
 
       // ✅ STEP 2: Load customer (handle BOTH Map and OrderCustomer object)
@@ -512,13 +531,42 @@ class _PosScreenState extends State<PosScreen> {
 
   // ───────────────────── Search Helpers ─────────────────────
 
-  void _searchCustomers(String query) {
-    if (_debounce?.isActive ?? false) _debounce!.cancel();
-    _debounce = Timer(const Duration(milliseconds: 500), () {
-      if (query.isNotEmpty) {
-        getCustomersRx.fetchCustomers(searchQuery: query);
-        setState(() => _showCustomerResults = true);
+  void _openCustomerList() {
+    if (_selectedCustomer != null) return;
+    setState(() => _showCustomerResults = true);
+    final query = _customerSearchController.text.trim();
+    if (query.isEmpty) {
+      if (getCustomersRx.hasCache) {
+        getCustomersRx.showCached();
+      } else {
+        getCustomersRx.fetchCustomers().catchError((_) {});
       }
+    } else {
+      getCustomersRx.filterCached(query);
+    }
+  }
+
+  void _searchCustomers(String query) {
+    final trimmed = query.trim();
+    setState(() {
+      _selectedCustomer = null;
+      _showCustomerResults = true;
+    });
+    _customerDebounce?.cancel();
+
+    if (trimmed.isEmpty) {
+      if (getCustomersRx.hasCache) {
+        getCustomersRx.showCached();
+      } else {
+        getCustomersRx.fetchCustomers().catchError((_) {});
+      }
+      return;
+    }
+
+    getCustomersRx.filterCached(trimmed);
+    _customerDebounce = Timer(const Duration(milliseconds: 250), () {
+      if (!mounted) return;
+      getCustomersRx.fetchCustomers(searchQuery: trimmed).catchError((_) {});
     });
   }
 
@@ -556,7 +604,7 @@ class _PosScreenState extends State<PosScreen> {
           ToastUtil.showShortToast(
             'User "${newCustomer.name}" added successfully!',
           );
-          getCustomersRx.fetchCustomers();
+          getCustomersRx.fetchCustomers(forceRefresh: true).catchError((_) {});
         }
       });
     }
@@ -569,6 +617,7 @@ class _PosScreenState extends State<PosScreen> {
       _showProductResults = false;
       _selectedStock = null;
       _availableStock = [];
+      _hasOnlyGodownStock = false;
       _isLoadingStock = true;
     });
 
@@ -580,10 +629,22 @@ class _PosScreenState extends State<PosScreen> {
       (stockLevels) {
         if (mounted) {
           setState(() {
-            _availableStock = stockLevels;
+            // Customer orders can only be fulfilled from Office Sales Warehouses.
+            final officeStocks = stockLevels
+                .where((s) => s.warehouse?.isOwnerWarehouse != true)
+                .toList();
+            final hasGodownStock = stockLevels.any(
+              (s) =>
+                  s.warehouse?.isOwnerWarehouse == true &&
+                  (s.availableQuantity ?? 0) > 0,
+            );
+            _availableStock = officeStocks;
+            _hasOnlyGodownStock =
+                officeStocks.every((s) => (s.availableQuantity ?? 0) <= 0) &&
+                    hasGodownStock;
             _isLoadingStock = false;
 
-            // Auto-select first stock with available quantity (hidden from UI)
+            // Auto-select first Office Sales Warehouse stock with available quantity
             if (_availableStock.isNotEmpty) {
               _selectedStock = _availableStock.firstWhereOrNull(
                     (s) => (s.availableQuantity ?? 0) > 0,
@@ -591,6 +652,10 @@ class _PosScreenState extends State<PosScreen> {
                   _availableStock.first;
               _batchController.text = _selectedStock?.batchNumber ?? '';
               _selectedWarehouse = _selectedStock?.warehouse;
+            } else {
+              _selectedStock = null;
+              _batchController.clear();
+              _selectedWarehouse = null;
             }
           });
         }
@@ -600,6 +665,7 @@ class _PosScreenState extends State<PosScreen> {
           setState(() {
             _isLoadingStock = false;
             _availableStock = [];
+            _hasOnlyGodownStock = false;
           });
         }
       },
@@ -633,11 +699,29 @@ class _PosScreenState extends State<PosScreen> {
       return;
     }
 
+    final stockWarehouse = _selectedStock!.warehouse;
+    final currentWarehouse =
+        _selectedWarehouse?.isOwnerWarehouse == true ? null : _selectedWarehouse;
+    final resolvedWarehouse =
+        (stockWarehouse != null && !stockWarehouse.isOwnerWarehouse
+            ? stockWarehouse
+            : null) ??
+        currentWarehouse ??
+        getWarehousesRx.getWarehousesData.valueOrNull?.firstWhereOrNull(
+          (w) => w.id != null && !w.isOwnerWarehouse,
+        );
+    if (resolvedWarehouse?.id == null) {
+      AppToast.error(
+        'Customer orders must be fulfilled from an Office Sales Warehouse',
+      );
+      return;
+    }
+
     setState(() {
       _cartItems.add(
         _PosCartItem(
           product: _selectedProduct!,
-          warehouse: _selectedStock!.warehouse!,
+          warehouse: resolvedWarehouse!,
           batchNumber: _selectedStock!.batchNumber ?? '',
           priceType: _priceType,
           quantity: quantity,
@@ -647,6 +731,7 @@ class _PosScreenState extends State<PosScreen> {
       _selectedProduct = null;
       _selectedStock = null;
       _availableStock = [];
+      _hasOnlyGodownStock = false;
       _productSearchController.clear();
       _qtyController.text = '1';
       _batchController.clear();
@@ -679,25 +764,6 @@ class _PosScreenState extends State<PosScreen> {
       _showCustomerResults = false;
       _showProductResults = false;
     });
-  }
-
-  double get _cartTotal =>
-      _cartItems.fold(0, (sum, item) => sum + item.totalPrice);
-
-  double get _discountAmount {
-    if (_discountType == 'percentage') {
-      return _cartTotal * (_discountValue / 100);
-    }
-    return _discountValue;
-  }
-
-  double get _finalTotal => _cartTotal - _discountAmount;
-
-  String get _discountPercentage {
-    if (_discountType == 'percentage') {
-      return _discountValue.toStringAsFixed(2);
-    }
-    return (_discountValue / _cartTotal * 100).toStringAsFixed(2);
   }
 
   void _saveDraft() async {
@@ -1050,13 +1116,19 @@ class _PosScreenState extends State<PosScreen> {
                       width: double.infinity,
                       child: ElevatedButton.icon(
                         onPressed: () {
+                          final pdfSubtotal =
+                              double.tryParse(order.subtotal ?? '') ??
+                              _subtotalAfterItemDiscount;
+                          final pdfTotal =
+                              double.tryParse(order.totalAmount ?? '') ??
+                              _grandTotal;
                           PosInvoicePdfService.generateAndDownloadInvoice(
                             order: order,
                             cartItems: List.from(_cartItems),
-                            subtotal: _cartTotal,
-                            orderDiscountAmount: _discountAmount,
-                            orderDiscountPercentage: _discountPercentage,
-                            totalAmount: _finalTotal,
+                            subtotal: pdfSubtotal,
+                            orderDiscountAmount: _orderDiscountAmount,
+                            orderDiscountPercentage: _orderDiscountPercentage,
+                            totalAmount: pdfTotal,
                             customer: _selectedCustomer,
                           );
                         },
@@ -1194,12 +1266,31 @@ class _PosScreenState extends State<PosScreen> {
   }
 
   String _extractErrorMessage(dynamic error) {
-    if (error is DioException && error.response?.data != null) {
-      final data = error.response!.data;
-      if (data is Map && data['error'] != null) {
-        return data['error'];
+    if (error is DioException) {
+      final data = error.response?.data;
+      if (data is Map) {
+        final direct = data['error'] ?? data['detail'] ?? data['message'];
+        if (direct != null && direct.toString().trim().isNotEmpty) {
+          return direct.toString();
+        }
+        final parts = <String>[];
+        data.forEach((key, value) {
+          if (value is List && value.isNotEmpty) {
+            parts.add('$key: ${value.join(", ")}');
+          } else if (value != null && value.toString().trim().isNotEmpty) {
+            parts.add('$key: $value');
+          }
+        });
+        if (parts.isNotEmpty) return parts.join('\n');
       }
-      if (data is String) return data;
+      if (data is String && data.trim().isNotEmpty) return data;
+      if (error.message != null && error.message!.trim().isNotEmpty) {
+        return error.message!;
+      }
+    }
+    if (error != null) {
+      final msg = error.toString().replaceFirst('Exception: ', '').trim();
+      if (msg.isNotEmpty) return msg;
     }
     return 'Unknown error occurred';
   }
@@ -1308,7 +1399,10 @@ class _PosScreenState extends State<PosScreen> {
       ),
       body: RefreshIndicator(
         onRefresh: () async {
-          await getWarehousesRx.fetchWarehouses();
+          await Future.wait([
+            getWarehousesRx.fetchWarehouses(),
+            getCustomersRx.fetchCustomers(forceRefresh: true).catchError((_) {}),
+          ]);
         },
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(12, 12, 12, 16),
@@ -1585,208 +1679,308 @@ class _PosScreenState extends State<PosScreen> {
   Widget _buildCustomerSection() {
     final primaryColor = Theme.of(context).primaryColor;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Row(
-              children: [
-                Icon(Icons.storefront_outlined, size: 17, color: primaryColor),
-                const SizedBox(width: 6),
-                const Text(
-                  'Customer',
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.textDark,
-                  ),
-                ),
-              ],
-            ),
-            InkWell(
-              onTap: _showAddCustomerDialog,
-              borderRadius: BorderRadius.circular(8),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: AppColors.mintTint,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(
-                    color: primaryColor.withValues(alpha: 0.25),
-                  ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.person_add_alt_1, size: 13.5, color: primaryColor),
-                    const SizedBox(width: 4),
-                    Text(
-                      'New Customer',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w600,
-                        color: primaryColor,
-                      ),
+    return TapRegion(
+      onTapOutside: (_) {
+        if (_showCustomerResults) {
+          setState(() => _showCustomerResults = false);
+        }
+      },
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Row(
+                children: [
+                  Icon(Icons.storefront_outlined, size: 17, color: primaryColor),
+                  const SizedBox(width: 6),
+                  const Text(
+                    'Customer',
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textDark,
                     ),
-                  ],
+                  ),
+                ],
+              ),
+              InkWell(
+                onTap: _showAddCustomerDialog,
+                borderRadius: BorderRadius.circular(8),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: AppColors.mintTint,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: primaryColor.withValues(alpha: 0.25),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.person_add_alt_1, size: 13.5, color: primaryColor),
+                      const SizedBox(width: 4),
+                      Text(
+                        'New Customer',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: primaryColor,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _customerSearchController,
+            style: const TextStyle(fontSize: 13.5),
+            onTap: _openCustomerList,
+            decoration: _posInputDecoration(
+              label: 'Search Customer',
+              hint: 'Tap to select or search customer...',
+              prefixIcon: Icons.search,
+              suffixIcon: _customerSearchController.text.isNotEmpty
+                  ? IconButton(
+                      icon: const Icon(Icons.close, size: 16),
+                      onPressed: () {
+                        setState(() {
+                          _selectedCustomer = null;
+                          _customerSearchController.clear();
+                          _showCustomerResults = true;
+                        });
+                        if (getCustomersRx.hasCache) {
+                          getCustomersRx.showCached();
+                        } else {
+                          getCustomersRx.fetchCustomers().catchError((_) {});
+                        }
+                      },
+                    )
+                  : IconButton(
+                      icon: Icon(
+                        _showCustomerResults
+                            ? Icons.keyboard_arrow_up
+                            : Icons.keyboard_arrow_down,
+                        size: 18,
+                      ),
+                      onPressed: () {
+                        if (_showCustomerResults) {
+                          setState(() => _showCustomerResults = false);
+                        } else {
+                          _openCustomerList();
+                        }
+                      },
+                    ),
             ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        TextField(
-          controller: _customerSearchController,
-          style: const TextStyle(fontSize: 13.5),
-          decoration: _posInputDecoration(
-            label: 'Search Customer',
-            hint: 'Pharmacy or customer name...',
-            prefixIcon: Icons.search,
-            suffixIcon: _customerSearchController.text.isNotEmpty
-                ? IconButton(
-                    icon: const Icon(Icons.close, size: 16),
-                    onPressed: () {
+            onChanged: _searchCustomers,
+          ),
+          if (_showCustomerResults && _selectedCustomer == null)
+            ValueListenableBuilder<bool>(
+              valueListenable: getCustomersRx.isLoading,
+              builder: (context, isLoadingCustomers, _) {
+                return StreamBuilder<List<CustomerModel>>(
+                  stream: getCustomersRx.getCustomersData,
+                  builder: (context, snapshot) {
+                    final customers = snapshot.data ?? [];
+                    if (isLoadingCustomers && customers.isEmpty) {
+                      return Container(
+                        margin: const EdgeInsets.only(top: 6),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 14,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.surface,
+                          border: Border.all(color: AppColors.border),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: const Row(
+                          children: [
+                            SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                            SizedBox(width: 10),
+                            Text(
+                              'Loading customers...',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                color: AppColors.textMuted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    }
+                    if (customers.isEmpty) {
+                      return Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            const Text(
+                              'No customers found.',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                color: AppColors.textMuted,
+                              ),
+                            ),
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                TextButton.icon(
+                                  onPressed: () {
+                                    final query = _customerSearchController.text
+                                        .trim();
+                                    getCustomersRx
+                                        .fetchCustomers(
+                                          searchQuery: query.isEmpty
+                                              ? null
+                                              : query,
+                                          forceRefresh: true,
+                                        )
+                                        .catchError((_) {});
+                                  },
+                                  icon: const Icon(Icons.refresh, size: 14),
+                                  label: const Text('Retry'),
+                                  style: TextButton.styleFrom(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 4,
+                                    ),
+                                    textStyle: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                                TextButton.icon(
+                                  onPressed: _showAddCustomerDialog,
+                                  icon: const Icon(
+                                    Icons.person_add_alt_1,
+                                    size: 14,
+                                  ),
+                                  label: const Text('Add User'),
+                                  style: TextButton.styleFrom(
+                                    foregroundColor: primaryColor,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 4,
+                                    ),
+                                    textStyle: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      );
+                    }
+                    return Container(
+                      margin: const EdgeInsets.only(top: 6),
+                      constraints: const BoxConstraints(maxHeight: 200),
+                      decoration: BoxDecoration(
+                        color: AppColors.surface,
+                        border: Border.all(color: AppColors.border),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (isLoadingCustomers)
+                            const LinearProgressIndicator(minHeight: 2),
+                          Flexible(
+                            child: ListView.separated(
+                              shrinkWrap: true,
+                              itemCount: customers.length,
+                              separatorBuilder: (_, _) =>
+                                  const Divider(height: 1, color: AppColors.border),
+                              itemBuilder: (context, index) {
+                                final c = customers[index];
+                                return ListTile(
+                                  dense: true,
+                                  visualDensity: VisualDensity.compact,
+                                  contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 2,
+                                  ),
+                                  title: Text(
+                                    c.name ?? 'Unknown',
+                                    style: const TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  subtitle: Text(
+                                    c.phone ?? c.address ?? '',
+                                    style: const TextStyle(
+                                      fontSize: 11.5,
+                                      color: AppColors.textMuted,
+                                    ),
+                                  ),
+                                  onTap: () => _selectCustomer(c),
+                                );
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                );
+              },
+            ),
+          if (_selectedCustomer != null)
+            Container(
+              margin: const EdgeInsets.only(top: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: AppColors.mintTint,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: primaryColor.withValues(alpha: 0.25)),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.check_circle, color: primaryColor, size: 16),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      _selectedCustomer!.name ?? 'Unknown',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 12.5,
+                        color: AppColors.primaryDark,
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  InkWell(
+                    onTap: () {
                       setState(() {
                         _selectedCustomer = null;
                         _customerSearchController.clear();
                         _showCustomerResults = false;
                       });
                     },
-                  )
-                : null,
-          ),
-          onChanged: (query) {
-            if (query.isEmpty) {
-              setState(() {
-                _showCustomerResults = false;
-                _selectedCustomer = null;
-              });
-            } else {
-              _searchCustomers(query);
-            }
-          },
-        ),
-        if (_showCustomerResults && _selectedCustomer == null)
-          StreamBuilder<List<CustomerModel>>(
-            stream: getCustomersRx.getCustomersData,
-            builder: (context, snapshot) {
-              final customers = snapshot.data ?? [];
-              if (customers.isEmpty) {
-                return Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text(
-                        'No customers found.',
-                        style: TextStyle(fontSize: 12.5, color: AppColors.textMuted),
-                      ),
-                      TextButton.icon(
-                        onPressed: _showAddCustomerDialog,
-                        icon: const Icon(Icons.person_add_alt_1, size: 14),
-                        label: const Text('Add User'),
-                        style: TextButton.styleFrom(
-                          foregroundColor: primaryColor,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 4,
-                          ),
-                          textStyle: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              }
-              return Container(
-                margin: const EdgeInsets.only(top: 6),
-                constraints: const BoxConstraints(maxHeight: 150),
-                decoration: BoxDecoration(
-                  color: AppColors.surface,
-                  border: Border.all(color: AppColors.border),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: ListView.separated(
-                  shrinkWrap: true,
-                  itemCount: customers.length,
-                  separatorBuilder: (_, _) =>
-                      const Divider(height: 1, color: AppColors.border),
-                  itemBuilder: (context, index) {
-                    final c = customers[index];
-                    return ListTile(
-                      dense: true,
-                      visualDensity: VisualDensity.compact,
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 2,
-                      ),
-                      title: Text(
-                        c.name ?? 'Unknown',
-                        style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      subtitle: Text(
-                        c.phone ?? c.address ?? '',
-                        style: const TextStyle(
-                          fontSize: 11.5,
-                          color: AppColors.textMuted,
-                        ),
-                      ),
-                      onTap: () => _selectCustomer(c),
-                    );
-                  },
-                ),
-              );
-            },
-          ),
-        if (_selectedCustomer != null)
-          Container(
-            margin: const EdgeInsets.only(top: 8),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            decoration: BoxDecoration(
-              color: AppColors.mintTint,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: primaryColor.withValues(alpha: 0.25)),
-            ),
-            child: Row(
-              children: [
-                Icon(Icons.check_circle, color: primaryColor, size: 16),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    _selectedCustomer!.name ?? 'Unknown',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w600,
-                      fontSize: 12.5,
-                      color: AppColors.primaryDark,
+                    child: const Padding(
+                      padding: EdgeInsets.all(2),
+                      child: Icon(Icons.close, color: AppColors.error, size: 16),
                     ),
-                    overflow: TextOverflow.ellipsis,
                   ),
-                ),
-                InkWell(
-                  onTap: () {
-                    setState(() {
-                      _selectedCustomer = null;
-                      _customerSearchController.clear();
-                      _showCustomerResults = false;
-                    });
-                  },
-                  child: const Padding(
-                    padding: EdgeInsets.all(2),
-                    child: Icon(Icons.close, color: AppColors.error, size: 16),
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -2202,7 +2396,9 @@ class _PosScreenState extends State<PosScreen> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'No stock available for this product',
+                    _hasOnlyGodownStock
+                        ? 'Only in Godown Stock. Transfer to Office Sales Warehouse first.'
+                        : 'No stock available for this product',
                     style: TextStyle(color: Colors.red.shade700, fontSize: 12.5),
                   ),
                 ),

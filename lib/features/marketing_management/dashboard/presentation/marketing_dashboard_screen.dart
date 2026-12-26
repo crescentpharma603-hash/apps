@@ -56,6 +56,8 @@ class _MarketingDashboardScreenState extends State<MarketingDashboardScreen> {
     super.initState();
     _isSuperUser = _checkIsSuperUser();
     getLiveSalesRx.fetchSalesAndCommission();
+    // Warm up customer list cache right when dashboard opens.
+    getCustomersRx.fetchCustomers(forceRefresh: true).catchError((_) {});
   }
 
   Future<bool> _showExitConfirmation() async {

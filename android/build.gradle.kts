@@ -30,15 +30,6 @@ subprojects {
     }
 }
 
-subprojects {
-    val targetProject = this
-    targetProject.pluginManager.withPlugin("com.android.library") {
-        if (targetProject.name == "file_picker") {
-            targetProject.pluginManager.apply("com.android.built-in-kotlin")
-        }
-    }
-}
-
 tasks.register<Delete>("clean") {
     delete(rootProject.layout.buildDirectory)
 }

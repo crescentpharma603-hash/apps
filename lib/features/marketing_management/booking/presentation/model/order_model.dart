@@ -1,5 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
+int? _parseOrderInt(dynamic value) {
+  if (value is int) return value;
+  if (value is num) return value.toInt();
+  return int.tryParse(value?.toString() ?? '');
+}
+
 class OrderModel {
   int? id;
   String? orderNumber;
@@ -56,41 +62,58 @@ class OrderModel {
   });
 
   OrderModel.fromJson(Map<String, dynamic> json) {
-    id = json['id'];
-    orderNumber = json['order_number'] ?? json['orderNumber'];
-    orderDate = json['order_date'] ?? json['orderDate'];
-    status = json['status'];
-    paymentStatus = json['payment_status'] ?? json['paymentStatus'];
-    paymentMethod = json['payment_method'] ?? json['paymentMethod'];
+    id = _parseOrderInt(json['id']);
+    orderNumber = json['order_number']?.toString() ?? json['orderNumber']?.toString();
+    orderDate = json['order_date']?.toString() ?? json['orderDate']?.toString();
+    status = json['status']?.toString();
+    paymentStatus = json['payment_status']?.toString() ?? json['paymentStatus']?.toString();
+    paymentMethod = json['payment_method']?.toString() ?? json['paymentMethod']?.toString();
     subtotal = json['subtotal']?.toString();
     discountPercentage = json['discount_percentage']?.toString() ?? json['discountPercentage']?.toString();
     discountFlat = json['discount_flat']?.toString() ?? json['discountFlat']?.toString();
     taxAmount = json['tax_amount']?.toString() ?? json['taxAmount']?.toString();
     totalAmount = json['total_amount']?.toString() ?? json['totalAmount']?.toString();
     paidAmount = json['paid_amount']?.toString() ?? json['paidAmount']?.toString();
-    notes = json['notes'];
-    customer = json['customer'] != null
-        ? OrderCustomer.fromJson(json['customer'])
-        : null;
-    itemsCount = json['items_count'] ?? json['itemsCount'];
+    notes = json['notes']?.toString();
+    final rawCustomer = json['customer'];
+    if (rawCustomer is Map) {
+      customer = OrderCustomer.fromJson(Map<String, dynamic>.from(rawCustomer));
+    } else {
+      final customerId = _parseOrderInt(rawCustomer ?? json['customer_id'] ?? json['customerId']);
+      if (customerId != null) {
+        customer = OrderCustomer(
+          id: customerId,
+          name: json['customer_name']?.toString() ?? json['customerName']?.toString(),
+        );
+      }
+    }
+    itemsCount = _parseOrderInt(json['items_count'] ?? json['itemsCount']);
 
-    if (json['items'] != null) {
-      items = (json['items'] as List)
-          .map((item) => OrderItem.fromJson(item))
+    final rawItems = json['items'];
+    if (rawItems is List) {
+      items = rawItems
+          .whereType<Map>()
+          .map((item) => OrderItem.fromJson(Map<String, dynamic>.from(item)))
           .toList();
     }
 
     isBranchBooking = json['is_branch_booking'] ?? json['isBranchBooking'];
-    bookingReferenceNumber = json['booking_reference_number'] ?? json['bookingReferenceNumber'];
-    deliveryBranch = json['delivery_branch'] != null
-        ? OrderDeliveryBranch.fromJson(json['delivery_branch'])
-        : null;
-    bookingNotes = json['booking_notes'] ?? json['bookingNotes'];
-    shippingAddress = json['shipping_address'] ?? json['shippingAddress'];
-    cancellationReason = json['cancellation_reason'] ?? json['cancellationReason'];
-    createdByUsername = json['created_by_username'] ?? json['createdByUsername'];
-    createdAt = json['created_at'] ?? json['createdAt'];
-    updatedAt = json['updated_at'] ?? json['updatedAt'];
+    bookingReferenceNumber = json['booking_reference_number']?.toString() ?? json['bookingReferenceNumber']?.toString();
+    final rawBranch = json['delivery_branch'] ?? json['deliveryBranch'];
+    if (rawBranch is Map) {
+      deliveryBranch = OrderDeliveryBranch.fromJson(Map<String, dynamic>.from(rawBranch));
+    } else {
+      final branchId = _parseOrderInt(rawBranch);
+      if (branchId != null) {
+        deliveryBranch = OrderDeliveryBranch(id: branchId);
+      }
+    }
+    bookingNotes = json['booking_notes']?.toString() ?? json['bookingNotes']?.toString();
+    shippingAddress = json['shipping_address']?.toString() ?? json['shippingAddress']?.toString();
+    cancellationReason = json['cancellation_reason']?.toString() ?? json['cancellationReason']?.toString();
+    createdByUsername = json['created_by_username']?.toString() ?? json['createdByUsername']?.toString();
+    createdAt = json['created_at']?.toString() ?? json['createdAt']?.toString();
+    updatedAt = json['updated_at']?.toString() ?? json['updatedAt']?.toString();
   }
 
   Map<String, dynamic> toJson() {
@@ -272,15 +295,33 @@ class OrderItem {
   });
 
   OrderItem.fromJson(Map<String, dynamic> json) {
-    id = json['id'];
-    product = json['product'] != null
-        ? OrderItemProduct.fromJson(json['product'])
-        : null;
-    warehouse = json['warehouse'] != null
-        ? OrderItemWarehouse.fromJson(json['warehouse'])
-        : null;
-    batchNumber = json['batch_number'] ?? json['batchNumber'];
-    quantity = json['quantity'];
+    id = _parseOrderInt(json['id']);
+    final rawProduct = json['product'];
+    if (rawProduct is Map) {
+      product = OrderItemProduct.fromJson(Map<String, dynamic>.from(rawProduct));
+    } else {
+      final prodId = _parseOrderInt(rawProduct ?? json['product_id'] ?? json['productId']);
+      if (prodId != null) {
+        product = OrderItemProduct(
+          id: prodId,
+          name: json['product_name']?.toString() ?? json['productName']?.toString(),
+        );
+      }
+    }
+    final rawWarehouse = json['warehouse'];
+    if (rawWarehouse is Map) {
+      warehouse = OrderItemWarehouse.fromJson(Map<String, dynamic>.from(rawWarehouse));
+    } else {
+      final whId = _parseOrderInt(rawWarehouse ?? json['warehouse_id'] ?? json['warehouseId']);
+      if (whId != null) {
+        warehouse = OrderItemWarehouse(
+          id: whId,
+          name: json['warehouse_name']?.toString() ?? json['warehouseName']?.toString(),
+        );
+      }
+    }
+    batchNumber = json['batch_number']?.toString() ?? json['batchNumber']?.toString();
+    quantity = _parseOrderInt(json['quantity']);
     unitPrice = json['unit_price']?.toString() ?? json['unitPrice']?.toString();
     vatPercentage = json['vat_percentage']?.toString() ?? json['vatPercentage']?.toString();
     discountPercentage = json['discount_percentage']?.toString() ?? json['discountPercentage']?.toString();

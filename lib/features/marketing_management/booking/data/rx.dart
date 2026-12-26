@@ -74,7 +74,17 @@ class PostOrderRx extends RxResponseInt<OrderModel> {
     try {
       Response response = await postHttp(Endpoints.createOrder(), data);
       if (response.statusCode == 201 || response.statusCode == 200) {
-        final parsed = OrderModel.fromJson(response.data);
+        final rawBody = response.data;
+        Map<String, dynamic> orderJson = {};
+        if (rawBody is Map) {
+          final inner = rawBody['data'] ?? rawBody['order'] ?? rawBody['result'];
+          if (inner is Map) {
+            orderJson = Map<String, dynamic>.from(inner);
+          } else {
+            orderJson = Map<String, dynamic>.from(rawBody);
+          }
+        }
+        final parsed = OrderModel.fromJson(orderJson);
         handleSuccessWithReturn(parsed);
         return parsed;
       } else {

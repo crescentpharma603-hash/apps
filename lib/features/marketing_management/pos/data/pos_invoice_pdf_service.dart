@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import 'package:open_file/open_file.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:qr/qr.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart';
 import '../../../../common_wigdets/app_toast.dart';
 import '../../../../constants/app_constants.dart';
@@ -25,6 +26,11 @@ class PosInvoicePdfService {
   }) async {
     try {
       EasyLoading.show(status: 'Generating Invoice PDF...');
+
+      final double safeSubtotal = subtotal.isFinite ? subtotal : 0.0;
+      final double safeDiscount =
+          orderDiscountAmount.isFinite ? orderDiscountAmount : 0.0;
+      final double safeTotal = totalAmount.isFinite ? totalAmount : 0.0;
 
       // 1. Create a new PDF document with A4 page setup
       final PdfDocument document = PdfDocument();
@@ -162,7 +168,7 @@ class PosInvoicePdfService {
 
       // Real 2D QR Code
       final String qrData =
-          'https://crescentpharma.com/verify?order=${order.orderNumber ?? '0'}&total=${totalAmount.toStringAsFixed(2)}';
+          'https://crescentpharma.com/verify?order=${order.orderNumber ?? '0'}&total=${safeTotal.toStringAsFixed(2)}';
       _drawQrCode(
         graphics,
         data: qrData,
@@ -237,11 +243,14 @@ class PosInvoicePdfService {
           'Kollanpur';
 
       // MPO Name & Phone
-      String mpoName = (order.createdByUsername != null && order.createdByUsername!.isNotEmpty)
+      final String mpoName =
+          (order.createdByUsername != null && order.createdByUsername!.isNotEmpty)
           ? order.createdByUsername!
-          : (appData.read(kKeyUserName) ?? 'fahad');
-      String mpoPhone = appData.read(kPhone) ?? appData.read('contact') ?? '01751506022';
-      String mpoDisplay = mpoPhone.isNotEmpty ? '$mpoName ($mpoPhone)' : mpoName;
+          : (appData.read(kKeyUserName)?.toString() ?? 'fahad');
+      final String mpoPhone =
+          (appData.read(kPhone) ?? appData.read('contact') ?? '01751506022')
+              .toString();
+      final String mpoDisplay = mpoPhone.isNotEmpty ? '$mpoName ($mpoPhone)' : mpoName;
 
       double rowY = customerCardY + 7;
       const double col1X = 10.0;
@@ -455,14 +464,14 @@ class PosInvoicePdfService {
       activeGraphics.drawRectangle(pen: gridPen, bounds: Rect.fromLTWH(summaryX, sumY, labelColW, rowH));
       activeGraphics.drawRectangle(pen: gridPen, bounds: Rect.fromLTWH(summaryX + labelColW, sumY, valColW, rowH));
       activeGraphics.drawString('Subtotal:', mediumBoldFont, brush: textDarkBrush, bounds: Rect.fromLTWH(summaryX, sumY + 4, labelColW - 6, rowH), format: rightAlign);
-      activeGraphics.drawString(_formatCurrency(subtotal), mediumBoldFont, brush: textDarkBrush, bounds: Rect.fromLTWH(summaryX + labelColW, sumY + 4, valColW - 6, rowH), format: rightAlign);
+      activeGraphics.drawString(_formatCurrency(safeSubtotal), mediumBoldFont, brush: textDarkBrush, bounds: Rect.fromLTWH(summaryX + labelColW, sumY + 4, valColW - 6, rowH), format: rightAlign);
       sumY += rowH;
 
       // 2. Discount Row
       activeGraphics.drawRectangle(pen: gridPen, bounds: Rect.fromLTWH(summaryX, sumY, labelColW, rowH));
       activeGraphics.drawRectangle(pen: gridPen, bounds: Rect.fromLTWH(summaryX + labelColW, sumY, valColW, rowH));
       activeGraphics.drawString('Discount', regularFont, brush: textDarkBrush, bounds: Rect.fromLTWH(summaryX, sumY + 4, labelColW - 6, rowH), format: rightAlign);
-      activeGraphics.drawString('-${_formatCurrency(orderDiscountAmount)}', boldFont, brush: redBrush, bounds: Rect.fromLTWH(summaryX + labelColW, sumY + 4, valColW - 6, rowH), format: rightAlign);
+      activeGraphics.drawString('-${_formatCurrency(safeDiscount)}', boldFont, brush: redBrush, bounds: Rect.fromLTWH(summaryX + labelColW, sumY + 4, valColW - 6, rowH), format: rightAlign);
       sumY += rowH;
 
       // 3. Shipping Row
@@ -480,7 +489,7 @@ class PosInvoicePdfService {
       final PdfFont totalValFont = PdfStandardFont(PdfFontFamily.helvetica, 13, style: PdfFontStyle.bold);
 
       activeGraphics.drawString('TOTAL:', totalTitleFont, brush: whiteBrush, bounds: Rect.fromLTWH(summaryX + 10, sumY + 6, labelColW, totalH));
-      activeGraphics.drawString(_formatCurrency(totalAmount), totalValFont, brush: whiteBrush, bounds: Rect.fromLTWH(summaryX + labelColW, sumY + 5, valColW - 8, totalH), format: rightAlign);
+      activeGraphics.drawString(_formatCurrency(safeTotal), totalValFont, brush: whiteBrush, bounds: Rect.fromLTWH(summaryX + labelColW, sumY + 5, valColW - 8, totalH), format: rightAlign);
 
       // ==========================================
       // SECTION 7: SIGNATURES SECTION (BOTTOM)
@@ -530,7 +539,10 @@ class PosInvoicePdfService {
       document.dispose();
 
       final Directory directory = await getApplicationDocumentsDirectory();
-      final String invoiceFileName = 'Invoice_${order.orderNumber ?? DateTime.now().millisecondsSinceEpoch}.pdf';
+      final String rawOrderRef =
+          (order.orderNumber ?? '${DateTime.now().millisecondsSinceEpoch}')
+              .replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
+      final String invoiceFileName = 'Invoice_$rawOrderRef.pdf';
       final String filePath = '${directory.path}/$invoiceFileName';
       final File file = File(filePath);
       await file.writeAsBytes(bytes, flush: true);
@@ -538,8 +550,16 @@ class PosInvoicePdfService {
       EasyLoading.dismiss();
       AppToast.success('Invoice downloaded: $invoiceFileName');
 
-      // Open PDF directly
-      await OpenFile.open(filePath);
+      // Open PDF directly, or fall back to share sheet if no viewer can open it
+      final openResult = await OpenFile.open(filePath);
+      if (openResult.type != ResultType.done) {
+        await SharePlus.instance.share(
+          ShareParams(
+            files: [XFile(filePath)],
+            text: 'Invoice ${order.orderNumber ?? ''}',
+          ),
+        );
+      }
     } catch (e) {
       EasyLoading.dismiss();
       AppToast.error('Failed to download invoice: $e');

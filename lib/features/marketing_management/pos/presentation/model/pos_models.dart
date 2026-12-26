@@ -190,6 +190,7 @@ class WarehouseModel {
   final String? contactNumber;
   final bool? isActive;
   final int? totalProductsCount;
+  final bool isOwnerWarehouse;
 
   WarehouseModel({
     this.id,
@@ -199,7 +200,15 @@ class WarehouseModel {
     this.contactNumber,
     this.isActive,
     this.totalProductsCount,
+    this.isOwnerWarehouse = false,
   });
+
+  static bool parseBool(dynamic value) {
+    if (value is bool) return value;
+    if (value is num) return value != 0;
+    final normalized = value?.toString().trim().toLowerCase();
+    return normalized == 'true' || normalized == '1';
+  }
 
   factory WarehouseModel.fromJson(Map<String, dynamic> json) {
     return WarehouseModel(
@@ -210,6 +219,9 @@ class WarehouseModel {
       contactNumber: json['contactNumber'],
       isActive: json['isActive'],
       totalProductsCount: json['totalProductsCount'],
+      isOwnerWarehouse: parseBool(
+        json['isOwnerWarehouse'] ?? json['is_owner_warehouse'],
+      ),
     );
   }
 
@@ -250,23 +262,62 @@ class StockLevelModel {
   });
 
   factory StockLevelModel.fromJson(Map<String, dynamic> json) {
+    int? parseInt(dynamic v) {
+      if (v is int) return v;
+      if (v is num) return v.toInt();
+      return int.tryParse(v?.toString() ?? '');
+    }
+
+    ProductModel? parsedProduct;
+    final rawProduct = json['product'];
+    if (rawProduct is Map) {
+      parsedProduct = ProductModel.fromJson(Map<String, dynamic>.from(rawProduct));
+    } else {
+      final prodId = parseInt(rawProduct ?? json['productId'] ?? json['product_id']);
+      if (prodId != null) {
+        parsedProduct = ProductModel(
+          id: prodId,
+          name: json['productName']?.toString() ?? json['product_name']?.toString(),
+        );
+      }
+    }
+
+    WarehouseModel? parsedWarehouse;
+    final rawWarehouse = json['warehouse'];
+    if (rawWarehouse is Map) {
+      parsedWarehouse = WarehouseModel.fromJson(Map<String, dynamic>.from(rawWarehouse));
+    } else {
+      final whId = parseInt(rawWarehouse ?? json['warehouseId'] ?? json['warehouse_id']);
+      if (whId != null) {
+        parsedWarehouse = WarehouseModel(
+          id: whId,
+          name: json['warehouseName']?.toString() ?? json['warehouse_name']?.toString(),
+          isOwnerWarehouse: WarehouseModel.parseBool(
+            json['warehouseIsOwnerWarehouse'] ??
+                json['warehouse_is_owner_warehouse'] ??
+                json['isOwnerWarehouse'] ??
+                json['is_owner_warehouse'],
+          ),
+        );
+      }
+    }
+
+    final qty = parseInt(json['quantity']) ?? 0;
+    final reserved = parseInt(json['reservedQuantity'] ?? json['reserved_quantity']) ?? 0;
+    final available = parseInt(json['availableQuantity'] ?? json['available_quantity']) ??
+        (qty - reserved).clamp(0, qty);
+
     return StockLevelModel(
-      id: json['id'],
-      batchNumber: json['batchNumber'] ?? json['batch_number'],
-      mfgDate: json['mfgDate'] ?? json['mfg_date'],
-      expiryDate: json['expiryDate'] ?? json['expiry_date'],
-      quantity: json['quantity'] is int
-          ? json['quantity']
-          : int.tryParse(json['quantity']?.toString() ?? '0'),
-      reservedQuantity: json['reservedQuantity'] ?? json['reserved_quantity'],
-      availableQuantity: json['availableQuantity'] ?? json['available_quantity'],
-      rackLocation: json['rackLocation'] ?? json['rack_location'],
-      product: json['product'] != null
-          ? ProductModel.fromJson(json['product'])
-          : null,
-      warehouse: json['warehouse'] != null
-          ? WarehouseModel.fromJson(json['warehouse'])
-          : null,
+      id: parseInt(json['id']),
+      batchNumber: json['batchNumber']?.toString() ?? json['batch_number']?.toString(),
+      mfgDate: json['mfgDate']?.toString() ?? json['mfg_date']?.toString(),
+      expiryDate: json['expiryDate']?.toString() ?? json['expiry_date']?.toString(),
+      quantity: qty,
+      reservedQuantity: reserved,
+      availableQuantity: available,
+      rackLocation: json['rackLocation']?.toString() ?? json['rack_location']?.toString(),
+      product: parsedProduct,
+      warehouse: parsedWarehouse,
     );
   }
 

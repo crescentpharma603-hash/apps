@@ -86,10 +86,26 @@ class _OfficeStockScreenState extends State<OfficeStockScreen>
               stock.product?.name,
               stock.product?.genericName,
               stock.product?.uniqueId,
-              stock.batchNumber,
               stock.warehouse?.name,
             ]);
       }).toList();
+
+  List<_AggregatedWarehouseStock> get _aggregatedStockLevels {
+    final grouped = <String, List<BatchStockLevelModel>>{};
+    for (final stock in _visibleStockLevels) {
+      final productKey = stock.product?.id != null && stock.product!.id > 0
+          ? 'p:${stock.product!.id}'
+          : 'pn:${stock.product?.name ?? stock.id}';
+      final warehouseKey =
+          stock.warehouse?.id != null && stock.warehouse!.id > 0
+          ? 'w:${stock.warehouse!.id}'
+          : 'wn:${stock.warehouse?.name ?? ''}';
+      grouped.putIfAbsent('$productKey|$warehouseKey', () => []).add(stock);
+    }
+    return grouped.values
+        .map((batches) => _AggregatedWarehouseStock(batches: batches))
+        .toList();
+  }
 
   List<StockTransferModel> get _visibleTransfers =>
       _transfers.where((transfer) {
@@ -103,15 +119,20 @@ class _OfficeStockScreenState extends State<OfficeStockScreen>
               transfer.fromWarehouse.name,
               transfer.toWarehouse.name,
               ...transfer.items.map((item) => item.productName),
-              ...transfer.items.map((item) => item.batchNumber),
             ]);
       }).toList();
 
   int get _physicalUnits =>
       _visibleStockLevels.fold(0, (total, stock) => total + stock.quantity);
 
-  int get _productCount =>
-      _visibleStockLevels.map((stock) => stock.product?.id).toSet().length;
+  int get _productCount => _visibleStockLevels
+      .map(
+        (stock) => stock.product?.id != null && stock.product!.id > 0
+            ? stock.product!.id
+            : stock.product?.name ?? stock.id,
+      )
+      .toSet()
+      .length;
 
   @override
   Widget build(BuildContext context) {
@@ -139,7 +160,7 @@ class _OfficeStockScreenState extends State<OfficeStockScreen>
                   controller: _searchController,
                   onChanged: (_) => setState(() {}),
                   decoration: InputDecoration(
-                    hintText: 'Search product, batch, warehouse...',
+                    hintText: 'Search product, warehouse...',
                     prefixIcon: const Icon(Icons.search),
                     suffixIcon: _searchController.text.isEmpty
                         ? null
@@ -203,8 +224,8 @@ class _OfficeStockScreenState extends State<OfficeStockScreen>
   }
 
   Widget _buildStockTab() {
-    final stockLevels = _visibleStockLevels;
-    if (stockLevels.isEmpty) {
+    final stockGroups = _aggregatedStockLevels;
+    if (stockGroups.isEmpty) {
       return RefreshIndicator(
         onRefresh: _loadData,
         child: ListView(
@@ -230,13 +251,12 @@ class _OfficeStockScreenState extends State<OfficeStockScreen>
                 runSpacing: 12,
                 children: [
                   _summaryValue('Products', '$_productCount'),
-                  _summaryValue('Batches', '${stockLevels.length}'),
                   _summaryValue('Total Stock', '$_physicalUnits'),
                 ],
               ),
             ),
           ),
-          ...stockLevels.map(_buildStockCard),
+          ...stockGroups.map(_buildStockCard),
         ],
       ),
     );
@@ -253,8 +273,11 @@ class _OfficeStockScreenState extends State<OfficeStockScreen>
     ],
   );
 
-  Widget _buildStockCard(BatchStockLevelModel stock) {
-    final product = stock.product;
+  Widget _buildStockCard(_AggregatedWarehouseStock item) {
+    final product = item.product;
+    final warehouse = item.warehouse;
+    final primaryStock = item.primaryStock;
+    final canEditSingleEntry = item.batches.length == 1;
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
       child: ListTile(
@@ -264,9 +287,8 @@ class _OfficeStockScreenState extends State<OfficeStockScreen>
           style: const TextStyle(fontWeight: FontWeight.bold),
         ),
         subtitle: Text(
-          'Warehouse: ${stock.warehouse?.name ?? "N/A"}'
-          '${stock.warehouse?.isOwnerWarehouse == true ? " (Main Stock)" : ""}\n'
-          'Batch: ${stock.batchNumber}',
+          'Warehouse: ${warehouse?.name ?? "N/A"}'
+          '${warehouse?.isOwnerWarehouse == true ? " (Main Stock)" : ""}',
         ),
         isThreeLine: false,
         trailing: Row(
@@ -276,7 +298,7 @@ class _OfficeStockScreenState extends State<OfficeStockScreen>
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Text(
-                  '${stock.quantity}',
+                  '${item.totalQuantity}',
                   style: const TextStyle(
                     color: Colors.green,
                     fontSize: 17,
@@ -289,30 +311,37 @@ class _OfficeStockScreenState extends State<OfficeStockScreen>
                 ),
               ],
             ),
-            if (widget.onEditStockLevel != null ||
-                widget.onStockMovement != null ||
-                widget.onDeleteStockLevel != null)
+            if ((canEditSingleEntry &&
+                    (widget.onEditStockLevel != null ||
+                        widget.onDeleteStockLevel != null)) ||
+                widget.onStockMovement != null)
               PopupMenuButton<String>(
                 tooltip: 'Stock actions',
                 onSelected: (action) async {
                   if (action == 'edit') {
-                    await widget.onEditStockLevel?.call(stock);
+                    await widget.onEditStockLevel?.call(primaryStock);
                   } else if (action == 'in') {
-                    await widget.onStockMovement?.call(stock, 'IN');
+                    await widget.onStockMovement?.call(primaryStock, 'IN');
                   } else if (action == 'out') {
-                    await widget.onStockMovement?.call(stock, 'OUT');
+                    await widget.onStockMovement?.call(
+                      item.primaryAvailableStock,
+                      'OUT',
+                    );
                   } else if (action == 'adjust') {
-                    await widget.onStockMovement?.call(stock, 'ADJUSTMENT');
+                    await widget.onStockMovement?.call(
+                      primaryStock,
+                      'ADJUSTMENT',
+                    );
                   } else if (action == 'delete') {
-                    await widget.onDeleteStockLevel?.call(stock);
+                    await widget.onDeleteStockLevel?.call(primaryStock);
                   }
                   await _loadData();
                 },
                 itemBuilder: (context) => [
-                  if (widget.onEditStockLevel != null)
+                  if (canEditSingleEntry && widget.onEditStockLevel != null)
                     const PopupMenuItem(
                       value: 'edit',
-                      child: Text('Edit Batch'),
+                      child: Text('Edit Stock'),
                     ),
                   if (widget.onStockMovement != null) ...[
                     const PopupMenuItem(value: 'in', child: Text('Stock In')),
@@ -322,10 +351,10 @@ class _OfficeStockScreenState extends State<OfficeStockScreen>
                       child: Text('Adjust Stock'),
                     ),
                   ],
-                  if (widget.onDeleteStockLevel != null)
+                  if (canEditSingleEntry && widget.onDeleteStockLevel != null)
                     const PopupMenuItem(
                       value: 'delete',
-                      child: Text('Delete Batch'),
+                      child: Text('Delete Stock'),
                     ),
                 ],
               ),
@@ -388,8 +417,7 @@ class _OfficeStockScreenState extends State<OfficeStockScreen>
                     (item) => Padding(
                       padding: const EdgeInsets.only(bottom: 4),
                       child: Text(
-                        '${item.productName} · Batch ${item.batchNumber} · '
-                        '${item.quantity} units',
+                        '${item.productName} · ${item.quantity} units',
                       ),
                     ),
                   ),
@@ -403,4 +431,28 @@ class _OfficeStockScreenState extends State<OfficeStockScreen>
       ),
     );
   }
+}
+
+/// Aggregates all batch rows for the same product and warehouse so Office Stock
+/// shows a single total quantity regardless of batch numbers.
+class _AggregatedWarehouseStock {
+  final List<BatchStockLevelModel> batches;
+
+  _AggregatedWarehouseStock({required this.batches});
+
+  ProductMasterModel? get product => batches.first.product;
+
+  StockWarehouseModel? get warehouse => batches.first.warehouse;
+
+  int get totalQuantity =>
+      batches.fold(0, (total, stock) => total + stock.quantity);
+
+  BatchStockLevelModel get primaryStock => batches.reduce(
+    (best, current) => current.quantity > best.quantity ? current : best,
+  );
+
+  BatchStockLevelModel get primaryAvailableStock => batches.reduce(
+    (best, current) =>
+        current.availableQuantity > best.availableQuantity ? current : best,
+  );
 }

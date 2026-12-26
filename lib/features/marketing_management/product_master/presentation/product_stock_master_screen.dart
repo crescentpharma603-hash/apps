@@ -1042,6 +1042,16 @@ class _ProductStockMasterScreenState extends State<ProductStockMasterScreen>
       (total, stock) => total + stock.reservedQuantity,
     );
 
+    final warehouseGroups = <String, List<BatchStockLevelModel>>{};
+    for (final stock in allBatches) {
+      final warehouseKey =
+          stock.warehouse?.id != null && stock.warehouse!.id > 0
+          ? 'w:${stock.warehouse!.id}'
+          : 'wn:${stock.warehouse?.name ?? ''}';
+      warehouseGroups.putIfAbsent(warehouseKey, () => []).add(stock);
+    }
+    final warehouseTotals = warehouseGroups.values.toList();
+
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -1064,9 +1074,8 @@ class _ProductStockMasterScreenState extends State<ProductStockMasterScreen>
               ),
               const SizedBox(height: 6),
               Text(
-                'Office sellable (${officeBatches.length} batches): '
-                '$officeAvailable ${product.unit} · '
-                'Physical: $officePhysical · Reserved: $officeReserved',
+                'Office stock: $officePhysical ${product.unit} · '
+                'Sellable: $officeAvailable · Reserved: $officeReserved',
                 style: const TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
@@ -1074,10 +1083,10 @@ class _ProductStockMasterScreenState extends State<ProductStockMasterScreen>
                 ),
               ),
               const Divider(height: 20),
-              if (allBatches.isEmpty)
+              if (warehouseTotals.isEmpty)
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 16),
-                  child: Center(child: Text('No batch stock found')),
+                  child: Center(child: Text('No stock found')),
                 )
               else
                 ConstrainedBox(
@@ -1086,11 +1095,24 @@ class _ProductStockMasterScreenState extends State<ProductStockMasterScreen>
                   ),
                   child: ListView.separated(
                     shrinkWrap: true,
-                    itemCount: allBatches.length,
+                    itemCount: warehouseTotals.length,
                     separatorBuilder: (_, _) => const SizedBox(height: 8),
                     itemBuilder: (_, index) {
-                      final stock = allBatches[index];
-                      final isMain = stock.warehouse?.isOwnerWarehouse == true;
+                      final group = warehouseTotals[index];
+                      final warehouse = group.first.warehouse;
+                      final isMain = warehouse?.isOwnerWarehouse == true;
+                      final totalPhysical = group.fold(
+                        0,
+                        (total, item) => total + item.quantity,
+                      );
+                      final totalReserved = group.fold(
+                        0,
+                        (total, item) => total + item.reservedQuantity,
+                      );
+                      final totalAvailable = group.fold(
+                        0,
+                        (total, item) => total + item.availableQuantity,
+                      );
                       return Container(
                         padding: const EdgeInsets.all(10),
                         decoration: BoxDecoration(
@@ -1111,22 +1133,15 @@ class _ProductStockMasterScreenState extends State<ProductStockMasterScreen>
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    'Batch: ${stock.batchNumber}',
+                                    '${warehouse?.name ?? "N/A"}'
+                                    '${isMain ? " (Main Stock)" : ""}',
                                     style: const TextStyle(
                                       fontWeight: FontWeight.bold,
                                       fontSize: 13,
                                     ),
                                   ),
                                   Text(
-                                    '${stock.warehouse?.name ?? "N/A"}'
-                                    '${isMain ? " (Main Stock)" : ""}',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: Colors.grey.shade700,
-                                    ),
-                                  ),
-                                  Text(
-                                    'Physical: ${stock.quantity} · Reserved: ${stock.reservedQuantity}',
+                                    'Sellable: $totalAvailable · Reserved: $totalReserved',
                                     style: TextStyle(
                                       fontSize: 12,
                                       color: Colors.grey.shade700,
@@ -1136,7 +1151,7 @@ class _ProductStockMasterScreenState extends State<ProductStockMasterScreen>
                               ),
                             ),
                             Text(
-                              '${stock.availableQuantity} ${product.unit}',
+                              '$totalPhysical ${product.unit}',
                               style: TextStyle(
                                 fontWeight: FontWeight.bold,
                                 fontSize: 14,
