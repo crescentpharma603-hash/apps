@@ -20,14 +20,14 @@ class LiveSalesCommissionModel {
 
   LiveSalesCommissionModel.fromJson(Map<String, dynamic> json) {
     mpoId = json['mpoId'];
-    employeeName = json['employeeName'];
-    employeeId = json['employeeId'];
-    totalTargetRevenue = json['totalTargetRevenue'];
-    totalAchievedRevenue = json['totalAchievedRevenue'];
+    employeeName = json['employeeName']?.toString();
+    employeeId = json['employeeId']?.toString();
+    totalTargetRevenue = json['totalTargetRevenue']?.toString();
+    totalAchievedRevenue = json['totalAchievedRevenue']?.toString();
     overallAchievementPercentage = json['overallAchievementPercentage'] != null
         ? (json['overallAchievementPercentage'] as num).toDouble()
         : null;
-    totalEarnedCommission = json['totalEarnedCommission'];
+    totalEarnedCommission = json['totalEarnedCommission']?.toString();
     if (json['commissionBreakdown'] != null) {
       commissionBreakdown = <CommissionBreakdown>[];
       json['commissionBreakdown'].forEach((v) {

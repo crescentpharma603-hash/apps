@@ -309,4 +309,4 @@ Future<void> stopBackgroundService() async {
   final service = FlutterBackgroundService();
   service.invoke('stopService');
   print('🛑 Service stop invoked');
-}
+}

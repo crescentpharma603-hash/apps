@@ -142,11 +142,28 @@ Future<void> setGpsTrackingActive({
   }
 }
 
-/// Automatically ensures live GPS tracking is active whenever a field user opens
-/// the app, unless they explicitly tapped "Stop Live Tracking".
+/// Automatically ensures live GPS tracking is active whenever a field user has
+/// an active Attendance Check-In (and has not manually stopped tracking), and
+/// keeps it stopped when checked out.
 Future<void> ensureTrackingActiveForSession(MarketingProvider provider) async {
   try {
     if ((appData.read(kKeyIsLoggedIn) ?? false) != true) return;
+    await getTodayAttendanceRx.fetchToday();
+    final today = getTodayAttendanceRx.dataFetcher.valueOrNull;
+    final hasActiveShift = today?.records?.any(
+          (r) => r.checkInTime != null && r.checkOutTime == null,
+        ) ??
+        false;
+
+    if (!hasActiveShift) {
+      await stopBackgroundService();
+      await appData.write('is_gps_tracking_active', false);
+      final preferences = await SharedPreferences.getInstance();
+      await preferences.setBool('is_gps_tracking_active', false);
+      provider.isGpsTrackingActive = false;
+      return;
+    }
+
     final preferences = await SharedPreferences.getInstance();
     final manuallyStopped =
         (appData.read(kTrackingManuallyStoppedKey) ??

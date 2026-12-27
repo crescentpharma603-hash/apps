@@ -8,7 +8,9 @@ import 'package:geolocator/geolocator.dart';
 import '../../../../provider/marketing_provider.dart';
 import '../../../../common_wigdets/app_toast.dart';
 import '../../../../networks/api_acess.dart';
+import '../../../../services/background_location_service.dart';
 import '../../tracking/data/tracking_control.dart';
+import '../../tracking/presentation/gps_tracking_screen.dart';
 import './model/attendance_models.dart';
 import 'package:geocoding/geocoding.dart'; // ✅ CORRECT IMPORT
 
@@ -59,7 +61,22 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
       _fetchTodayAttendance(),
       _fetchMonthlySummary(),
       _getCurrentLocation(),
+      _syncTrackingStatus(),
     ]);
+  }
+
+  Future<void> _syncTrackingStatus() async {
+    try {
+      await getTrackingStatusRx.fetchStatus();
+      final statusData = getTrackingStatusRx.getStatusData.value;
+      if (!mounted || statusData is! Map) return;
+      final raw = statusData['is_tracking_active'] ??
+          statusData['isTrackingActive'] ??
+          statusData['isGpsTrackingActive'];
+      if (raw is bool) {
+        context.read<MarketingProvider>().isGpsTrackingActive = raw;
+      }
+    } catch (_) {}
   }
   Future<String> _getAreaName(Position position) async {
     try {
@@ -111,9 +128,8 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
       }
 
       Position position = await Geolocator.getCurrentPosition(
-        desiredAccuracy: LocationAccuracy.high,
+        desiredAccuracy: LocationAccuracy.bestForNavigation,
         timeLimit: const Duration(seconds: 15),
-        forceAndroidLocationManager: true, // Bypass Google cache
       );
 
       if (mounted) {
@@ -200,6 +216,12 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
   }
 
   bool get _isCheckedIn {
+    if (_todayAttendance?.records != null &&
+        _todayAttendance!.records!.isNotEmpty) {
+      return _todayAttendance!.records!.any(
+        (r) => r.checkInTime != null && r.checkOutTime == null,
+      );
+    }
     if (_todayAttendance != null) {
       return _todayAttendance!.hasCheckedIn == true &&
           _todayAttendance!.checkOutTime == null;
@@ -236,15 +258,14 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     try {
       EasyLoading.show(status: 'Getting your accurate location...');
       position = await Geolocator.getCurrentPosition(
-        desiredAccuracy: LocationAccuracy.high,
+        desiredAccuracy: LocationAccuracy.bestForNavigation,
         timeLimit: const Duration(seconds: 15),
-        forceAndroidLocationManager: true, // Force raw GPS hardware fix
       );
     } catch (e) {
       debugPrint('GPS Fetch Error: $e');
-      position = null; // Strictly do not use cached location
+      position = _currentPosition;
     }
-    
+
     EasyLoading.dismiss();
 
     if (position == null) {
@@ -257,17 +278,17 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     debugPrint('CURRENT GPS LNG: ${position.longitude}');
     debugPrint('CURRENT GPS ACCURACY: ${position.accuracy}');
 
-    // Check if the accuracy is very poor (e.g., Cell Tower/Approximate Location)
-    // A cell tower location (like Gulshan) usually has an accuracy of 500m - 2000m.
-    // By keeping the limit at 40m, we completely block these fake cell-tower locations!
-    if (position.accuracy > 40) {
-      AppToast.error('GPS signal is weak (Accuracy: ${position.accuracy.toStringAsFixed(0)}m). Please go near a window or turn on Wi-Fi to get your exact Banani location!');
+    // Block coarse cell-tower fixes (500m-2000m) while permitting indoor fused fixes
+    if (position.accuracy > 100) {
+      AppToast.error('GPS signal is weak (${position.accuracy.toStringAsFixed(0)}m). Please move near a window or turn on Wi-Fi and try again.');
       if (mounted) setState(() => _isProcessing = false);
       return;
     }
 
-    // ✅ Get area name from coordinates
-    final areaName = await _getAreaName(position);
+    // ✅ Get exact place/area name from coordinates
+    final exactPlace =
+        await resolveExactPlaceName(position.latitude, position.longitude) ??
+            await _getAreaName(position);
 
     try {
       final action = isShiftActive ? 'Checking out...' : 'Checking in...';
@@ -284,6 +305,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
         "latitude": position.latitude,
         "longitude": position.longitude,
         "shift": shiftNumber,
+        "location_name": exactPlace,
       };
 
       debugPrint('--- ATTENDANCE API PAYLOAD ---');
@@ -564,7 +586,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
               const SizedBox(height: 16),
               _buildGpsStatusCard(primaryColor),
               const SizedBox(height: 16),
-              _buildTrackingDisclosureCard(),
+              _buildTrackingControlCard(primaryColor, provider),
               const SizedBox(height: 16),
               _buildTodayStatusCard(primaryColor, isCheckedIn, isCompleted, statusText),
               const SizedBox(height: 16),
@@ -580,27 +602,101 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     );
   }
 
-  Widget _buildTrackingDisclosureCard() {
+  Widget _buildTrackingControlCard(
+    Color primaryColor,
+    MarketingProvider provider,
+  ) {
+    final isTracking = provider.isGpsTrackingActive;
+    final statusColor = isTracking ? Colors.green.shade700 : Colors.grey.shade700;
+
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.blue.shade50,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.blue.shade200),
+        color: isTracking ? Colors.green.shade50 : Colors.blue.shade50,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: isTracking ? Colors.green.shade300 : Colors.blue.shade200,
+        ),
       ),
-      child: Row(
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(Icons.info_outline, color: Colors.blue.shade700),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              'Live location tracking starts when you check in and stops after your last active shift is checked out. A visible system indicator or notification appears while it is active.',
-              style: TextStyle(
-                color: Colors.blue.shade900,
-                fontSize: 13,
+          Row(
+            children: [
+              Icon(
+                isTracking ? Icons.gps_fixed : Icons.gps_not_fixed,
+                color: statusColor,
               ),
+              const SizedBox(width: 10),
+              const Expanded(
+                child: Text(
+                  'Live GPS Tracking',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 15,
+                    color: Colors.black87,
+                  ),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: isTracking ? Colors.green.shade600 : Colors.grey.shade500,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  isTracking ? 'TRACKING ON' : 'TRACKING OFF',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Live GPS tracking turns ON automatically when you Check In and turns OFF when you Check Out.',
+            style: TextStyle(
+              color: Colors.blueGrey.shade800,
+              fontSize: 12.5,
             ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () async {
+                    await Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const GpsTrackingScreen(),
+                      ),
+                    );
+                    if (mounted) {
+                      _syncTrackingStatus();
+                    }
+                  },
+                  icon: Icon(Icons.map_outlined, size: 18, color: primaryColor),
+                  label: Text(
+                    'GPS Tracking Map',
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: primaryColor,
+                    ),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    side: BorderSide(color: primaryColor),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         ],
       ),

@@ -24,7 +24,7 @@ extension IterableExtension<T> on Iterable<T> {
 
 class _PosCartItem {
   final ProductModel product;
-  final WarehouseModel warehouse;
+  final WarehouseModel? warehouse;
   final String batchNumber;
   final String priceType; // ✅ NEW
   int quantity;
@@ -32,7 +32,7 @@ class _PosCartItem {
 
   _PosCartItem({
     required this.product,
-    required this.warehouse,
+    this.warehouse,
     required this.batchNumber,
     required this.priceType, // ✅ NEW
     this.quantity = 1,
@@ -64,8 +64,10 @@ class _PosCartItem {
     return {
       "productId": product.id,
       "product": product.id,
-      "warehouseId": warehouse.id,
-      "warehouse": warehouse.id,
+      if (warehouse?.id != null) ...{
+        "warehouseId": warehouse!.id,
+        "warehouse": warehouse!.id,
+      },
       "batchNumber": normalizedBatch,
       "batch_number": normalizedBatch,
       "quantity": quantity,
@@ -117,13 +119,7 @@ class _PosScreenState extends State<PosScreen> {
   final List<_PosCartItem> _cartItems = [];
   final List<PosDraft> _drafts = [];
 
-  // ✅ NEW: Stock and price type variables (ADD THESE HERE)
-  List<StockLevelModel> _availableStock = [];
-  StockLevelModel? _selectedStock;
-  bool _hasOnlyGodownStock = false;
   String _priceType = 'TP'; // TP or MRP
-  bool _isLoadingStock = false;
-  StreamSubscription? _stockSubscription;
 
   final _customerSearchController = TextEditingController();
   final _productSearchController = TextEditingController();
@@ -142,7 +138,6 @@ class _PosScreenState extends State<PosScreen> {
   void dispose() {
     _debounce?.cancel();
     _customerDebounce?.cancel();
-    _stockSubscription?.cancel(); // ✅ ADD THIS
     _customerSearchController.dispose();
     _productSearchController.dispose();
     _qtyController.dispose();
@@ -300,7 +295,7 @@ class _PosScreenState extends State<PosScreen> {
             _cartItems.add(
               _PosCartItem(
                 product: product,
-                warehouse: _selectedWarehouse!,
+                warehouse: _selectedWarehouse,
                 batchNumber: batchNumber,
                 priceType: priceType, // ✅ ADD THIS
                 quantity: quantity,
@@ -611,66 +606,21 @@ class _PosScreenState extends State<PosScreen> {
     }
   }
 
-  void _selectProduct(ProductModel product) async {
+  void _selectProduct(ProductModel product) {
+    final currentWarehouse =
+        _selectedWarehouse?.isOwnerWarehouse == true ? null : _selectedWarehouse;
+    final officeWarehouse = currentWarehouse ??
+        getWarehousesRx.getWarehousesData.valueOrNull?.firstWhereOrNull(
+          (w) => w.id != null && !w.isOwnerWarehouse,
+        );
+
     setState(() {
       _selectedProduct = product;
       _productSearchController.text = product.name ?? '';
       _showProductResults = false;
-      _selectedStock = null;
-      _availableStock = [];
-      _hasOnlyGodownStock = false;
-      _isLoadingStock = true;
+      _selectedWarehouse = officeWarehouse;
+      _batchController.clear();
     });
-
-    // ✅ Fetch stock levels for this product
-    await _stockSubscription?.cancel();
-    await getStockLevelsRx.fetchStockLevels(productId: product.id);
-
-    _stockSubscription = getStockLevelsRx.getStockLevels.listen(
-      (stockLevels) {
-        if (mounted) {
-          setState(() {
-            // Customer orders can only be fulfilled from Office Sales Warehouses.
-            final officeStocks = stockLevels
-                .where((s) => s.warehouse?.isOwnerWarehouse != true)
-                .toList();
-            final hasGodownStock = stockLevels.any(
-              (s) =>
-                  s.warehouse?.isOwnerWarehouse == true &&
-                  (s.availableQuantity ?? 0) > 0,
-            );
-            _availableStock = officeStocks;
-            _hasOnlyGodownStock =
-                officeStocks.every((s) => (s.availableQuantity ?? 0) <= 0) &&
-                    hasGodownStock;
-            _isLoadingStock = false;
-
-            // Auto-select first Office Sales Warehouse stock with available quantity
-            if (_availableStock.isNotEmpty) {
-              _selectedStock = _availableStock.firstWhereOrNull(
-                    (s) => (s.availableQuantity ?? 0) > 0,
-                  ) ??
-                  _availableStock.first;
-              _batchController.text = _selectedStock?.batchNumber ?? '';
-              _selectedWarehouse = _selectedStock?.warehouse;
-            } else {
-              _selectedStock = null;
-              _batchController.clear();
-              _selectedWarehouse = null;
-            }
-          });
-        }
-      },
-      onError: (_) {
-        if (mounted) {
-          setState(() {
-            _isLoadingStock = false;
-            _availableStock = [];
-            _hasOnlyGodownStock = false;
-          });
-        }
-      },
-    );
   }
 
   // ───────────────────── Cart Helpers ─────────────────────
@@ -681,58 +631,31 @@ class _PosScreenState extends State<PosScreen> {
       return;
     }
 
-    if (_selectedStock == null) {
-      AppToast.error('No stock available for this product');
-      return;
-    }
-
-    // ✅ PARSE QUANTITY FIRST (before using it)
     final quantity = int.tryParse(_qtyController.text);
     if (quantity == null || quantity <= 0) {
       AppToast.error('Please enter a valid quantity');
       return;
     }
 
-    // ✅ NOW validate against available stock
-    final availableQty = _selectedStock!.availableQuantity ?? 0;
-    if (quantity > availableQty) {
-      AppToast.error('Only $availableQty units available in stock');
-      return;
-    }
-
-    final stockWarehouse = _selectedStock!.warehouse;
     final currentWarehouse =
         _selectedWarehouse?.isOwnerWarehouse == true ? null : _selectedWarehouse;
-    final resolvedWarehouse =
-        (stockWarehouse != null && !stockWarehouse.isOwnerWarehouse
-            ? stockWarehouse
-            : null) ??
-        currentWarehouse ??
+    final resolvedWarehouse = currentWarehouse ??
         getWarehousesRx.getWarehousesData.valueOrNull?.firstWhereOrNull(
           (w) => w.id != null && !w.isOwnerWarehouse,
         );
-    if (resolvedWarehouse?.id == null) {
-      AppToast.error(
-        'Customer orders must be fulfilled from an Office Sales Warehouse',
-      );
-      return;
-    }
 
     setState(() {
       _cartItems.add(
         _PosCartItem(
           product: _selectedProduct!,
-          warehouse: resolvedWarehouse!,
-          batchNumber: _selectedStock!.batchNumber ?? '',
+          warehouse: resolvedWarehouse,
+          batchNumber: '',
           priceType: _priceType,
           quantity: quantity,
           discountPercentage: 0.0,
         ),
       );
       _selectedProduct = null;
-      _selectedStock = null;
-      _availableStock = [];
-      _hasOnlyGodownStock = false;
       _productSearchController.clear();
       _qtyController.text = '1';
       _batchController.clear();
@@ -856,81 +779,8 @@ class _PosScreenState extends State<PosScreen> {
     } catch (e) {
       EasyLoading.dismiss();
       String errorMsg = _extractErrorMessage(e);
-
-      if (errorMsg.contains('Insufficient available stock')) {
-        _showStockErrorDialog(errorMsg);
-      } else {
-        AppToast.error('Invoice failed: $errorMsg');
-      }
+      AppToast.error('Invoice failed: $errorMsg');
     }
-  }
-
-  void _showStockErrorDialog(String errorMsg) {
-    if (!mounted) return;
-
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Row(
-          children: [
-            Icon(Icons.inventory_2, color: Colors.orange),
-            SizedBox(width: 8),
-            Text('Stock Not Available'),
-          ],
-        ),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(errorMsg, style: const TextStyle(fontSize: 13)),
-              const SizedBox(height: 16),
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: Colors.orange.shade50,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: Colors.orange.shade200),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'How to fix:',
-                      style: TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                    const SizedBox(height: 8),
-                    _bulletPoint(
-                      'Use batch number: BATCH-PARA-001 (for Paracetamol)',
-                    ),
-                    _bulletPoint(
-                      'Use batch number: BATCH-AMOX-001 (for Amoxicillin)',
-                    ),
-                    _bulletPoint(
-                      'Use batch number: BATCH-NAPA-001 (for Napa Extra)',
-                    ),
-                    const SizedBox(height: 8),
-                    const Text(
-                      'Or ask admin to create new batches in Django admin.',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontStyle: FontStyle.italic,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('OK'),
-          ),
-        ],
-      ),
-    );
   }
 
   void _showInvoiceReceipt(api_models.OrderModel order) {
@@ -1269,19 +1119,6 @@ class _PosScreenState extends State<PosScreen> {
               color: color,
             ),
           ),
-        ],
-      ),
-    );
-  }
-
-  Widget _bulletPoint(String text) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 4),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text('• ', style: TextStyle(fontSize: 14)),
-          Expanded(child: Text(text, style: const TextStyle(fontSize: 13))),
         ],
       ),
     );
@@ -2422,70 +2259,6 @@ class _PosScreenState extends State<PosScreen> {
         ),
         const SizedBox(height: 10),
 
-        // Stock availability (Batch & Warehouse auto-selected silently in background)
-        if (_isLoadingStock)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 8),
-            child: Center(
-              child: SizedBox(
-                width: 22,
-                height: 22,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
-            ),
-          )
-        else if (_availableStock.isEmpty)
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-            decoration: BoxDecoration(
-              color: Colors.red.shade50,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: Colors.red.shade200),
-            ),
-            child: Row(
-              children: [
-                Icon(Icons.warning_amber_rounded,
-                    color: Colors.red.shade700, size: 17),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    _hasOnlyGodownStock
-                        ? 'Only in Godown Stock. Transfer to Office Sales Warehouse first.'
-                        : 'No stock available for this product',
-                    style: TextStyle(color: Colors.red.shade700, fontSize: 12.5),
-                  ),
-                ),
-              ],
-            ),
-          )
-        else if (_selectedStock != null)
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            decoration: BoxDecoration(
-              color: AppColors.mintTint,
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Row(
-              children: [
-                Icon(Icons.inventory_outlined, color: primaryColor, size: 14),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    'Available: ${_selectedStock!.availableQuantity ?? 0} units',
-                    style: const TextStyle(
-                      color: AppColors.primaryDark,
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        const SizedBox(height: 10),
-
         // Quantity + Add to cart on a single compact row
         Row(
           children: [
@@ -2505,9 +2278,7 @@ class _PosScreenState extends State<PosScreen> {
             Expanded(
               flex: 3,
               child: ElevatedButton.icon(
-                onPressed: (_selectedProduct != null && _selectedStock != null)
-                    ? _addToCart
-                    : null,
+                onPressed: _selectedProduct != null ? _addToCart : null,
                 icon: const Icon(Icons.add_shopping_cart, size: 17),
                 label: const Text(
                   'Add to Cart',

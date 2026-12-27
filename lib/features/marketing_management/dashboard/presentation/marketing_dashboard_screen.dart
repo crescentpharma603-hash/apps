@@ -522,14 +522,6 @@ class _MarketingDashboardScreenState extends State<MarketingDashboardScreen> {
                           color: Colors.blue,
                           onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PosScreen())),
                         ),
-
-                        _buildDashboardCard(
-                          context: context,
-                          title: 'GPS Tracking',
-                          icon: Icons.location_on,
-                          color: Colors.red,
-                          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const GpsTrackingScreen())),
-                        ),
                         _buildDashboardCard(
                           context: context,
                           title: 'Monthly Closing',
