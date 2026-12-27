@@ -13,6 +13,7 @@ import '../../../../helpers/di.dart';
 import '../presentation/model/report_models.dart';
 import '../../pos/presentation/pos_screen.dart';
 import '../../orders/presentation/my_orders_screen.dart';
+import '../../tracking/data/tracking_control.dart';
 import '../../tracking/presentation/gps_tracking_screen.dart';
 import '../../closing/presentation/monthly_closing_screen.dart';
 import '../../attendance/presentation/attendance_screen.dart';
@@ -61,6 +62,11 @@ class _MarketingDashboardScreenState extends State<MarketingDashboardScreen> {
     getOrdersCountRx.fetchCount().catchError((_) {});
     // Warm up customer list cache right when dashboard opens.
     getCustomersRx.fetchCustomers(forceRefresh: true).catchError((_) {});
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        ensureTrackingActiveForSession(context.read<MarketingProvider>());
+      }
+    });
   }
 
   Future<bool> _showExitConfirmation() async {
@@ -121,6 +127,7 @@ class _MarketingDashboardScreenState extends State<MarketingDashboardScreen> {
       await appData.remove('is_superuser');
       await appData.write(kKeyIsLoggedIn, false);
       await appData.remove('is_gps_tracking_active');
+      await appData.remove(kTrackingManuallyStoppedKey);
 
       // 2. Clear SharedPreferences
       final prefs = await SharedPreferences.getInstance();
@@ -132,6 +139,7 @@ class _MarketingDashboardScreenState extends State<MarketingDashboardScreen> {
       await prefs.remove('is_superuser');
       await prefs.setBool('is_logged_in', false);
       await prefs.setBool('is_gps_tracking_active', false);
+      await prefs.remove(kTrackingManuallyStoppedKey);
 
       // ✅ FIX: Call create() to build a completely fresh Dio instance without tokens
       DioSingleton.instance.create();
@@ -214,7 +222,6 @@ class _MarketingDashboardScreenState extends State<MarketingDashboardScreen> {
   Widget _buildDashboardCard({
     required BuildContext context,
     required String title,
-    String? subtitle,
     required IconData icon,
     required Color color,
     required VoidCallback onTap,
@@ -249,18 +256,6 @@ class _MarketingDashboardScreenState extends State<MarketingDashboardScreen> {
               textAlign: TextAlign.center,
               style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
             ),
-            if (subtitle != null && subtitle.isNotEmpty) ...[
-              const SizedBox(height: 4),
-              Text(
-                subtitle,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 12,
-                  color: color,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
           ],
         ),
       ),
@@ -526,27 +521,6 @@ class _MarketingDashboardScreenState extends State<MarketingDashboardScreen> {
                           icon: Icons.point_of_sale,
                           color: Colors.blue,
                           onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PosScreen())),
-                        ),
-                        StreamBuilder<int>(
-                          stream: getOrdersCountRx.getOrdersCount,
-                          builder: (context, countSnap) {
-                            final orderCount = countSnap.data;
-                            return _buildDashboardCard(
-                              context: context,
-                              title: 'My Orders',
-                              subtitle: orderCount != null
-                                  ? '$orderCount Orders'
-                                  : null,
-                              icon: Icons.list_alt,
-                              color: AppColors.primary,
-                              onTap: () => Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) => const MyOrdersScreen(),
-                                ),
-                              ),
-                            );
-                          },
                         ),
 
                         _buildDashboardCard(

@@ -2,9 +2,13 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:flutter_easyloading/flutter_easyloading.dart';
+import 'package:flutter_background_service/flutter_background_service.dart';
 import 'package:flutter_map/flutter_map.dart' as flutter_map;
 import 'package:latlong2/latlong.dart' as latlong2;
 import 'package:geolocator/geolocator.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../../../../constants/app_constants.dart';
+import '../../../../helpers/di.dart';
 import '../../../../provider/marketing_provider.dart';
 import '../../../../networks/api_acess.dart';
 import '../../../../common_wigdets/app_toast.dart';
@@ -33,17 +37,37 @@ class _GpsTrackingScreenState extends State<GpsTrackingScreen> {
 
   StreamSubscription? _statusSubscription;
   StreamSubscription? _routeSubscription;
+  StreamSubscription? _bgLocationSubscription;
+  StreamSubscription<Position>? _foregroundPosSubscription;
+
+  double? _parseCoord(dynamic value) {
+    if (value == null) return null;
+    if (value is num) return value.toDouble();
+    return double.tryParse(value.toString().trim());
+  }
 
   @override
   void initState() {
     super.initState();
-    // ✅ FIXED: Wait for first frame before initializing
+    _bgLocationSubscription =
+        FlutterBackgroundService().on('locationUpdate').listen((event) {
+      if (!mounted || event == null) return;
+      final lat = _parseCoord(event['latitude']);
+      final lng = _parseCoord(event['longitude']);
+      if (lat != null && lng != null) {
+        setState(() {
+          _currentLatitude = lat;
+          _currentLongitude = lng;
+          _lastUpdated = _formatTimestamp(DateTime.now());
+        });
+        if (_selectedDate == null) {
+          _safeMapMove(latlong2.LatLng(lat, lng), 17.5);
+        }
+      }
+    });
+
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
-        // Mark map as ready after first frame
-        setState(() {
-          _isMapReady = true;
-        });
         _initializeTracking();
       }
     });
@@ -53,12 +77,42 @@ class _GpsTrackingScreenState extends State<GpsTrackingScreen> {
   void dispose() {
     _statusSubscription?.cancel();
     _routeSubscription?.cancel();
+    _bgLocationSubscription?.cancel();
+    _foregroundPosSubscription?.cancel();
     super.dispose();
   }
 
   Future<void> _initializeTracking() async {
     await _fetchTrackingStatus();
     await _getCurrentLocation();
+    if (mounted && context.read<MarketingProvider>().isGpsTrackingActive) {
+      _startForegroundMapStream();
+    }
+  }
+
+  void _startForegroundMapStream() {
+    _foregroundPosSubscription?.cancel();
+    try {
+      _foregroundPosSubscription = Geolocator.getPositionStream(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.bestForNavigation,
+          distanceFilter: 10,
+        ),
+      ).listen(
+        (pos) {
+          if (!mounted) return;
+          setState(() {
+            _currentLatitude = pos.latitude;
+            _currentLongitude = pos.longitude;
+            _lastUpdated = _formatTimestamp(DateTime.now());
+          });
+          if (_selectedDate == null) {
+            _safeMapMove(latlong2.LatLng(pos.latitude, pos.longitude), 17.5);
+          }
+        },
+        onError: (_) {},
+      );
+    } catch (_) {}
   }
 
   // ✅ FIXED: Use boolean flag instead of hasListeners
@@ -128,17 +182,18 @@ class _GpsTrackingScreenState extends State<GpsTrackingScreen> {
               data['isGpsTrackingActive'] ?? false;
 
           final location = data['location'];
-          final double? lat = location?['latitude'] != null
-              ? double.tryParse(location['latitude'].toString())
-              : (data['last_latitude']?.toDouble() ??
-              data['latitude']?.toDouble());
-          final double? lng = location?['longitude'] != null
-              ? double.tryParse(location['longitude'].toString())
-              : (data['last_longitude']?.toDouble() ??
-              data['longitude']?.toDouble());
+          final double? lat = _parseCoord(location?['latitude']) ??
+              _parseCoord(data['last_latitude']) ??
+              _parseCoord(data['latitude']);
+          final double? lng = _parseCoord(location?['longitude']) ??
+              _parseCoord(data['last_longitude']) ??
+              _parseCoord(data['longitude']);
 
           context.read<MarketingProvider>().isGpsTrackingActive = isActive;
-          if (lat != null && lng != null) {
+          if (isActive) {
+            _startForegroundMapStream();
+          }
+          if (lat != null && lng != null && !(lat == 0.0 && lng == 0.0)) {
             setState(() {
               _currentLatitude = lat;
               _currentLongitude = lng;
@@ -192,9 +247,25 @@ class _GpsTrackingScreenState extends State<GpsTrackingScreen> {
 
     await _routeSubscription?.cancel();
 
-    final userId = context.read<MarketingProvider>().currentSeller.id;
+    final dynamic storedId = appData.read(kKeyUserID);
+    int? parsedUserId = storedId is int
+        ? storedId
+        : int.tryParse(storedId?.toString() ?? '');
+    if (parsedUserId == null) {
+      final prefs = await SharedPreferences.getInstance();
+      parsedUserId = prefs.getInt('user_id');
+    }
+    parsedUserId ??=
+        int.tryParse(context.read<MarketingProvider>().currentSeller.id);
+
+    if (parsedUserId == null) {
+      if (mounted) setState(() => _isLoadingRoute = false);
+      AppToast.error('User ID not found. Please log in again.');
+      return;
+    }
+
     await getRouteHistoryRx.fetchRouteHistory(
-      int.parse(userId),
+      parsedUserId,
       date: _selectedDate!.toIso8601String().split('T')[0],
     );
 
@@ -202,16 +273,21 @@ class _GpsTrackingScreenState extends State<GpsTrackingScreen> {
           (data) {
         if (data != null && mounted) {
           final List<dynamic> points = data['points'] ?? data['route'] ?? [];
+          final parsedPoints = <latlong2.LatLng>[];
+          for (final p in points) {
+            if (p is! Map) continue;
+            final pLat = _parseCoord(p['latitude'] ?? p['lat']);
+            final pLng = _parseCoord(p['longitude'] ?? p['lng'] ?? p['lon']);
+            if (pLat != null && pLng != null) {
+              parsedPoints.add(latlong2.LatLng(pLat, pLng));
+            }
+          }
           setState(() {
-            _routePoints = points.map((p) {
-              return latlong2.LatLng(
-                (p['latitude'] ?? p['lat'] ?? 0).toDouble(),
-                (p['longitude'] ?? p['lng'] ?? 0).toDouble(),
-              );
-            }).toList();
+            _routePoints = parsedPoints;
             _isLoadingRoute = false;
-            _pointCount = points.length;
-            _totalDistance = data['total_distance']?.toDouble();
+            _pointCount = parsedPoints.length;
+            _totalDistance =
+                _parseCoord(data['totalDistanceKm'] ?? data['total_distance']);
           });
 
           if (_routePoints.isNotEmpty) {
@@ -246,8 +322,12 @@ class _GpsTrackingScreenState extends State<GpsTrackingScreen> {
 
       await setGpsTrackingActive(active: shouldActivate, provider: provider);
       if (shouldActivate) {
+        _startForegroundMapStream();
+        await _getCurrentLocation();
         AppToast.success('✅ Live GPS Tracking Started');
       } else {
+        await _foregroundPosSubscription?.cancel();
+        _foregroundPosSubscription = null;
         AppToast.info('🛑 Live GPS Tracking Stopped');
       }
     } catch (e) {
@@ -490,12 +570,21 @@ class _GpsTrackingScreenState extends State<GpsTrackingScreen> {
             initialZoom: 15.0,
             minZoom: 3.0,
             maxZoom: 19.0,
+            onMapReady: () {
+              if (!mounted) return;
+              _isMapReady = true;
+              if (_currentLatitude != null && _currentLongitude != null) {
+                _safeMapMove(
+                  latlong2.LatLng(_currentLatitude!, _currentLongitude!),
+                  15.0,
+                );
+              }
+            },
           ),
           children: [
-            // ✅ FIXED: Simple TileLayer without custom provider
             flutter_map.TileLayer(
               urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-              userAgentPackageName: 'com.example.marketing_apps',
+              userAgentPackageName: 'com.crescentpharma.marketing',
               maxNativeZoom: 19,
             ),
 

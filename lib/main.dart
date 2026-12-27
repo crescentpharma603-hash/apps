@@ -50,10 +50,37 @@ void main() async {
   runApp(MyApp(initialRoute: initialRoute));
 }
 
-class MyApp extends StatelessWidget {
+class MyApp extends StatefulWidget {
   final String initialRoute;
 
   const MyApp({super.key, required this.initialRoute});
+
+  @override
+  State<MyApp> createState() => _MyAppState();
+}
+
+class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      FirebaseNotificationService.ensureNotificationPermission();
+    });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      FirebaseNotificationService.onAppResumed();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -91,7 +118,7 @@ class MyApp extends StatelessWidget {
             ),
           ),
           localizationsDelegates: GlobalMaterialLocalizations.delegates,
-          initialRoute: initialRoute,
+          initialRoute: widget.initialRoute,
           getPages: AppPages.routes,
           builder: EasyLoading.init(),
         ),

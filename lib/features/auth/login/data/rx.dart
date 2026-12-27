@@ -40,6 +40,8 @@ class PostLoginRx extends RxResponseInt<LoginResponseModel> {
           await prefs.setString('access_token', parsed.access!);  // ✅ For background
           appData.write(kKeyIsLoggedIn, true);
           await prefs.setBool('is_logged_in', true);
+          await appData.remove('tracking_manually_stopped');
+          await prefs.remove('tracking_manually_stopped');
 
           // 2. Save Refresh Token to BOTH
           if (parsed.refresh != null) {

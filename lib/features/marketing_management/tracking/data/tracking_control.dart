@@ -4,14 +4,19 @@ import 'package:geolocator/geolocator.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../../constants/app_constants.dart';
 import '../../../../helpers/di.dart';
 import '../../../../networks/api_acess.dart';
 import '../../../../provider/marketing_provider.dart';
 import '../../../../services/background_location_service.dart';
 
-Future<bool> requestTrackingPermissions() async {
+const String kTrackingManuallyStoppedKey = 'tracking_manually_stopped';
+
+Future<bool> requestTrackingPermissions({bool openSettingsIfDisabled = true}) async {
   if (!await Geolocator.isLocationServiceEnabled()) {
-    await Geolocator.openLocationSettings();
+    if (openSettingsIfDisabled) {
+      await Geolocator.openLocationSettings();
+    }
     return false;
   }
 
@@ -20,48 +25,66 @@ Future<bool> requestTrackingPermissions() async {
     locationPermission = await Geolocator.requestPermission();
   }
   if (locationPermission == LocationPermission.deniedForever) {
-    await openAppSettings();
+    if (openSettingsIfDisabled) {
+      await openAppSettings();
+    }
     return false;
   }
   if (locationPermission == LocationPermission.denied) return false;
 
-  if (locationPermission != LocationPermission.always) {
-    if (Platform.isAndroid) {
-      final permission = await Permission.locationAlways.request();
-      if (!permission.isGranted) {
-        await openAppSettings();
-        return false;
+  // Android foreground service with foregroundServiceType="location" works
+  // with whileInUse or always. Prompt for background permission best-effort
+  // without blocking start if the user chose "While using the app".
+  if (Platform.isAndroid &&
+      openSettingsIfDisabled &&
+      locationPermission != LocationPermission.always) {
+    try {
+      final bgStatus = await Permission.locationAlways.status;
+      if (!bgStatus.isGranted && !bgStatus.isPermanentlyDenied) {
+        await Permission.locationAlways.request();
       }
-    } else {
-      locationPermission = await Geolocator.requestPermission();
-      if (locationPermission != LocationPermission.always) return false;
-    }
+    } catch (_) {}
   }
 
   if (Platform.isAndroid) {
-    final notificationPermission = await Permission.notification.request();
-    if (!notificationPermission.isGranted) return false;
+    try {
+      final notificationStatus = await Permission.notification.status;
+      if (!notificationStatus.isGranted) {
+        await Permission.notification.request();
+      }
+    } catch (_) {}
   }
 
-  return true;
+  return locationPermission == LocationPermission.whileInUse ||
+      locationPermission == LocationPermission.always;
 }
 
 Future<void> setGpsTrackingActive({
   required bool active,
   required MarketingProvider provider,
+  bool isManualAction = true,
 }) async {
-  if (active && !await requestTrackingPermissions()) {
+  final preferences = await SharedPreferences.getInstance();
+
+  if (active &&
+      !await requestTrackingPermissions(openSettingsIfDisabled: isManualAction)) {
     throw StateError(
-      'Location and notification permissions are required for live tracking.',
+      'Location permission is required for live tracking.',
     );
   }
 
   if (!active) {
     await stopBackgroundService();
     await appData.write('is_gps_tracking_active', false);
-    final preferences = await SharedPreferences.getInstance();
     await preferences.setBool('is_gps_tracking_active', false);
+    if (isManualAction) {
+      await appData.write(kTrackingManuallyStoppedKey, true);
+      await preferences.setBool(kTrackingManuallyStoppedKey, true);
+    }
     provider.isGpsTrackingActive = false;
+  } else if (isManualAction) {
+    await appData.write(kTrackingManuallyStoppedKey, false);
+    await preferences.setBool(kTrackingManuallyStoppedKey, false);
   }
 
   await getTrackingStatusRx.fetchStatus();
@@ -91,14 +114,53 @@ Future<void> setGpsTrackingActive({
       }
       throw StateError('Unable to start the background GPS service.');
     }
-  }
 
-  if (active) {
+    // Send an immediate exact GPS ping so live map & CRM update right away.
+    try {
+      final pos = await Geolocator.getCurrentPosition(
+        desiredAccuracy: LocationAccuracy.bestForNavigation,
+        timeLimit: const Duration(seconds: 10),
+      );
+      final placeName =
+          await resolveExactPlaceName(pos.latitude, pos.longitude);
+      await postPingRx.sendPing({
+        'latitude': pos.latitude,
+        'longitude': pos.longitude,
+        if (placeName != null && placeName.isNotEmpty) 'location_name': placeName,
+        'accuracy': pos.accuracy,
+        'speed': pos.speed,
+        'heading': pos.heading,
+        'batteryLevel': 100,
+        'is_mock_location': pos.isMocked,
+        'recorded_at': DateTime.now().toUtc().toIso8601String(),
+      });
+    } catch (_) {}
+
     await appData.write('is_gps_tracking_active', true);
-    final preferences = await SharedPreferences.getInstance();
     await preferences.setBool('is_gps_tracking_active', true);
     provider.isGpsTrackingActive = true;
   }
+}
+
+/// Automatically ensures live GPS tracking is active whenever a field user opens
+/// the app, unless they explicitly tapped "Stop Live Tracking".
+Future<void> ensureTrackingActiveForSession(MarketingProvider provider) async {
+  try {
+    if ((appData.read(kKeyIsLoggedIn) ?? false) != true) return;
+    final preferences = await SharedPreferences.getInstance();
+    final manuallyStopped =
+        (appData.read(kTrackingManuallyStoppedKey) ??
+            preferences.getBool(kTrackingManuallyStoppedKey) ??
+            false) ==
+        true;
+    if (manuallyStopped) return;
+
+    await setGpsTrackingActive(
+      active: true,
+      provider: provider,
+      isManualAction: false,
+    );
+  } catch (_) {}
 }
 
 bool? _trackingStateFrom(dynamic data) {

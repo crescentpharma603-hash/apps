@@ -1,12 +1,63 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:ui';
 import 'package:dio/dio.dart';
 import 'package:flutter_background_service/flutter_background_service.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:geocoding/geocoding.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../networks/endpoints.dart';
+import '../networks/firebase/firebase_notification_service.dart';
+
+Future<String?> resolveExactPlaceName(double lat, double lng) async {
+  try {
+    final placemarks = await placemarkFromCoordinates(lat, lng);
+    if (placemarks.isEmpty) return null;
+    final place = placemarks.first;
+    final parts = <String>[];
+    for (final candidate in [
+      place.name,
+      place.thoroughfare,
+      if ((place.thoroughfare ?? '').trim().isEmpty) place.street,
+      place.subLocality,
+      place.locality,
+      place.subAdministrativeArea,
+    ]) {
+      final clean = candidate?.trim();
+      if (clean == null || clean.isEmpty) continue;
+      final lower = clean.toLowerCase();
+      if (lower == 'unnamed road') continue;
+      final alreadyIncluded = parts.any(
+        (existing) =>
+            existing.toLowerCase() == lower ||
+            existing.toLowerCase().contains(lower),
+      );
+      if (!alreadyIncluded) {
+        parts.add(clean);
+      }
+    }
+    if (parts.isEmpty) return null;
+    return parts.take(4).join(', ');
+  } catch (_) {
+    return null;
+  }
+}
+
+LocationSettings _trackingLocationSettings({int distanceFilter = 10}) {
+  if (Platform.isAndroid) {
+    return AndroidSettings(
+      accuracy: LocationAccuracy.bestForNavigation,
+      distanceFilter: distanceFilter,
+      intervalDuration: const Duration(seconds: 15),
+    );
+  }
+  return LocationSettings(
+    accuracy: LocationAccuracy.bestForNavigation,
+    distanceFilter: distanceFilter,
+  );
+}
 
 @pragma('vm:entry-point')
 Future<void> onStart(ServiceInstance service) async {
@@ -14,7 +65,6 @@ Future<void> onStart(ServiceInstance service) async {
 
   print('🔋 Background service starting...');
 
-  // Read token from SharedPreferences (isolate-safe)
   final prefs = await SharedPreferences.getInstance();
   final token = prefs.getString('access_token');
   final userId = prefs.getInt('user_id') ?? 0;
@@ -27,7 +77,6 @@ Future<void> onStart(ServiceInstance service) async {
 
   print('✅ Background service: User ID $userId, token present');
 
-  // Setup notification handling
   if (service is AndroidServiceInstance) {
     service.on('setAsForeground').listen((event) {
       service.setAsForegroundService();
@@ -37,12 +86,16 @@ Future<void> onStart(ServiceInstance service) async {
     });
   }
 
-  service.on('stopService').listen((event) {
+  StreamSubscription<Position>? streamSubscription;
+  Timer? fallbackTimer;
+
+  service.on('stopService').listen((event) async {
     print('🛑 Stopping background service');
+    await streamSubscription?.cancel();
+    fallbackTimer?.cancel();
     service.stopSelf();
   });
 
-  // Create Dio instance directly (isolate-safe)
   final dio = Dio(BaseOptions(
     baseUrl: baseUrl,
     headers: {
@@ -54,12 +107,7 @@ Future<void> onStart(ServiceInstance service) async {
     receiveTimeout: const Duration(seconds: 15),
   ));
 
-  // Request location permissions
   LocationPermission permission = await Geolocator.checkPermission();
-  if (permission == LocationPermission.denied) {
-    permission = await Geolocator.requestPermission();
-  }
-
   if (permission == LocationPermission.denied ||
       permission == LocationPermission.deniedForever) {
     print('❌ Location permission denied');
@@ -67,85 +115,124 @@ Future<void> onStart(ServiceInstance service) async {
     return;
   }
 
-  // ✅ FIXED: Use desiredAccuracy instead of locationSettings
+  Future<void> emitAndSend(Position pos) async {
+    service.invoke('locationUpdate', {
+      'latitude': pos.latitude,
+      'longitude': pos.longitude,
+      'accuracy': pos.accuracy,
+      'timestamp': DateTime.now().toIso8601String(),
+    });
+    await _sendPing(dio, pos, userId, prefs);
+  }
+
   try {
     Position initialPosition = await Geolocator.getCurrentPosition(
-      desiredAccuracy: LocationAccuracy.high,  // ✅ OLD API (compatible)
+      desiredAccuracy: LocationAccuracy.bestForNavigation,
+      timeLimit: const Duration(seconds: 15),
     );
-
-    await _sendPing(dio, initialPosition, userId);
+    await emitAndSend(initialPosition);
     print('📍 Initial GPS: ${initialPosition.latitude}, ${initialPosition.longitude}');
   } catch (e) {
     print('❌ Error getting initial position: $e');
   }
 
-  // ✅ FIXED: Use LocationSettings object for stream (if needed)
-  // For maximum compatibility, try the stream with locationSettings first
-  // If it fails, fall back to older API
   try {
-    final streamSubscription = Geolocator.getPositionStream(
-      locationSettings: LocationSettings(
-        accuracy: LocationAccuracy.high,
-        distanceFilter: 100,
-      ),
+    streamSubscription = Geolocator.getPositionStream(
+      locationSettings: _trackingLocationSettings(distanceFilter: 10),
     ).listen(
-          (Position position) async {
+      (Position position) async {
         print('📍 GPS Update: ${position.latitude}, ${position.longitude}');
-        await _sendPing(dio, position, userId);
+        await emitAndSend(position);
       },
       onError: (error) {
         print('❌ GPS Stream Error: $error');
       },
     );
   } catch (e) {
-    // If LocationSettings not supported, use older API
-    print('⚠️ LocationSettings not supported, using fallback...');
-    Geolocator.getPositionStream(
-      locationSettings: LocationSettings(
-        accuracy: LocationAccuracy.high,
-        distanceFilter: 100,
-      ),
-    ).listen(
-          (Position position) async {
-        await _sendPing(dio, position, userId);
-      },
-    );
+    print('⚠️ GPS stream init error: $e');
   }
 
-  // Periodic fallback timer (every 60 seconds)
-  Timer.periodic(const Duration(seconds: 60), (timer) async {
+  // Periodic fallback timer (every 30 seconds)
+  fallbackTimer = Timer.periodic(const Duration(seconds: 30), (timer) async {
     try {
       Position currentPosition = await Geolocator.getCurrentPosition(
-        desiredAccuracy: LocationAccuracy.medium,  // ✅ OLD API
+        desiredAccuracy: LocationAccuracy.bestForNavigation,
+        timeLimit: const Duration(seconds: 15),
       );
-      await _sendPing(dio, currentPosition, userId);
+      await emitAndSend(currentPosition);
     } catch (e) {
       print('❌ Periodic ping error: $e');
     }
+    try {
+      await FirebaseNotificationService.initializeForBackground();
+      await FirebaseNotificationService.checkOrderStatusUpdates(customDio: dio);
+    } catch (_) {}
   });
 }
 
-/// Send GPS ping to server
-Future<void> _sendPing(Dio dio, Position position, int userId) async {
+Future<bool> _refreshTokenForBackground(Dio dio, SharedPreferences prefs) async {
   try {
-    await dio.post(
-      '/api/tracking/ping/',
-      data: {
-        'latitude': position.latitude,
-        'longitude': position.longitude,
-        'accuracy': position.accuracy,
-        'speed': position.speed,
-        'heading': position.heading,
-        'batteryLevel': 100,
-        'timestamp': DateTime.now().toIso8601String(),
-      },
+    final refreshToken = prefs.getString('refresh_token');
+    if (refreshToken == null || refreshToken.isEmpty) return false;
+    final res = await dio.post(
+      Endpoints.refreshToken(),
+      data: {'refresh': refreshToken},
+      options: Options(headers: {'Authorization': ''}),
     );
-    print('✅ GPS ping sent successfully');
-  } on DioException catch (e) {
-    print('❌ GPS ping failed: ${e.response?.data ?? e.message}');
-    if (e.response?.statusCode == 401) {
-      print('⚠️ Token expired, stopping background service');
+    if (res.statusCode == 200 && res.data is Map) {
+      final newAccess = res.data['access']?.toString();
+      final newRefresh = res.data['refresh']?.toString();
+      if (newAccess != null && newAccess.isNotEmpty) {
+        await prefs.setString('access_token', newAccess);
+        dio.options.headers['Authorization'] = 'Bearer $newAccess';
+        if (newRefresh != null && newRefresh.isNotEmpty) {
+          await prefs.setString('refresh_token', newRefresh);
+        }
+        return true;
+      }
     }
+  } catch (_) {}
+  return false;
+}
+
+/// Send exact GPS ping to server
+Future<void> _sendPing(
+  Dio dio,
+  Position position,
+  int userId,
+  SharedPreferences prefs,
+) async {
+  final placeName = await resolveExactPlaceName(
+    position.latitude,
+    position.longitude,
+  );
+  final payload = {
+    'latitude': position.latitude,
+    'longitude': position.longitude,
+    if (placeName != null && placeName.isNotEmpty) 'location_name': placeName,
+    'accuracy': position.accuracy,
+    'speed': position.speed,
+    'heading': position.heading,
+    'batteryLevel': 100,
+    'is_mock_location': position.isMocked,
+    'recorded_at': DateTime.now().toUtc().toIso8601String(),
+  };
+
+  try {
+    await dio.post(Endpoints.sendGpsPing(), data: payload);
+    print('✅ GPS ping sent: ${position.latitude}, ${position.longitude} ($placeName)');
+  } on DioException catch (e) {
+    if (e.response?.statusCode == 401) {
+      final refreshed = await _refreshTokenForBackground(dio, prefs);
+      if (refreshed) {
+        try {
+          await dio.post(Endpoints.sendGpsPing(), data: payload);
+          print('✅ GPS ping sent after token refresh');
+          return;
+        } catch (_) {}
+      }
+    }
+    print('❌ GPS ping failed: ${e.response?.data ?? e.message}');
   } catch (e) {
     print('❌ GPS ping error: $e');
   }
@@ -155,7 +242,6 @@ Future<void> _sendPing(Dio dio, Position position, int userId) async {
 Future<void> initializeBackgroundService() async {
   final service = FlutterBackgroundService();
 
-  // Setup notification channel
   const AndroidNotificationChannel channel = AndroidNotificationChannel(
     'tracking_channel',
     'GPS Tracking',
@@ -164,10 +250,12 @@ Future<void> initializeBackgroundService() async {
   );
 
   final FlutterLocalNotificationsPlugin notifications =
-  FlutterLocalNotificationsPlugin();
+      FlutterLocalNotificationsPlugin();
 
-  await notifications.resolvePlatformSpecificImplementation<
-      AndroidFlutterLocalNotificationsPlugin>()?.createNotificationChannel(channel);
+  await notifications
+      .resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin>()
+      ?.createNotificationChannel(channel);
 
   await service.configure(
     androidConfiguration: AndroidConfiguration(
@@ -176,7 +264,7 @@ Future<void> initializeBackgroundService() async {
       isForegroundMode: true,
       notificationChannelId: 'tracking_channel',
       initialNotificationTitle: 'Crescent Pharma Tracking',
-      initialNotificationContent: 'GPS tracking is active',
+      initialNotificationContent: 'Live GPS tracking is active',
       foregroundServiceNotificationId: 888,
     ),
     iosConfiguration: IosConfiguration(
@@ -221,4 +309,4 @@ Future<void> stopBackgroundService() async {
   final service = FlutterBackgroundService();
   service.invoke('stopService');
   print('🛑 Service stop invoked');
-}
+}
