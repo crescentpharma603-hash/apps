@@ -567,11 +567,14 @@ class PosInvoicePdfService {
   }
 
   // --- Helper: Format currency (no decimal if integer, e.g. 1070, 3210) ---
-  static String _formatCurrency(num value) {
-    if (value % 1 == 0) {
-      return value.toInt().toString();
+  static String _formatCurrency(dynamic value) {
+    final double numericValue = value is num
+        ? value.toDouble()
+        : (double.tryParse(value?.toString() ?? '') ?? 0.0);
+    if (numericValue % 1 == 0) {
+      return numericValue.toInt().toString();
     }
-    return value.toStringAsFixed(2);
+    return numericValue.toStringAsFixed(2);
   }
 
   // --- Helper: Draw Rounded Rectangle with PdfPath ---

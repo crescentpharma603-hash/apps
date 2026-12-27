@@ -154,39 +154,78 @@ class OrderModel {
   bool get isDraft => status == 'DRAFT';
   bool get isPending => status == 'PENDING';
   bool get isConfirmed => status == 'CONFIRMED';
+  bool get isProcessing => status == 'PROCESSING';
+  bool get isShipped => status == 'SHIPPED';
   bool get isDelivered => status == 'DELIVERED';
   bool get isCancelled => status == 'CANCELLED';
 
+  /// True once the CRM/back-office has confirmed the order.
+  bool get isCrmConfirmed =>
+      status == 'CONFIRMED' ||
+      status == 'PROCESSING' ||
+      status == 'SHIPPED' ||
+      status == 'DELIVERED';
+
   String get displayStatus {
     switch (status) {
-      case 'DRAFT': return 'Draft';
-      case 'PENDING': return 'Pending Approval';
-      case 'CONFIRMED': return 'Confirmed';
-      case 'DELIVERED': return 'Delivered';
-      case 'CANCELLED': return 'Cancelled';
-      default: return status ?? 'Unknown';
+      case 'DRAFT':
+        return 'Draft';
+      case 'PENDING':
+        return 'Pending (CRM)';
+      case 'CONFIRMED':
+        return 'Confirmed (CRM)';
+      case 'PROCESSING':
+        return 'Processing';
+      case 'SHIPPED':
+        return 'Shipped';
+      case 'DELIVERED':
+        return 'Delivered';
+      case 'CANCELLED':
+        return 'Cancelled';
+      default:
+        return status ?? 'Unknown';
     }
   }
 
   Color get statusColor {
     switch (status) {
-      case 'DRAFT': return Colors.grey;
-      case 'PENDING': return Colors.orange;
-      case 'CONFIRMED': return Colors.blue;
-      case 'DELIVERED': return Colors.green;
-      case 'CANCELLED': return Colors.red;
-      default: return Colors.grey;
+      case 'DRAFT':
+        return Colors.grey;
+      case 'PENDING':
+        return Colors.orange;
+      case 'CONFIRMED':
+        return Colors.blue;
+      case 'PROCESSING':
+        return Colors.indigo;
+      case 'SHIPPED':
+        return Colors.teal;
+      case 'DELIVERED':
+        return Colors.green;
+      case 'CANCELLED':
+        return Colors.red;
+      default:
+        return Colors.grey;
     }
   }
 
   IconData get statusIcon {
     switch (status) {
-      case 'DRAFT': return Icons.edit_note;
-      case 'PENDING': return Icons.hourglass_empty;
-      case 'CONFIRMED': return Icons.check_circle;
-      case 'DELIVERED': return Icons.local_shipping;
-      case 'CANCELLED': return Icons.cancel;
-      default: return Icons.help_outline;
+      case 'DRAFT':
+        return Icons.edit_note;
+      case 'PENDING':
+        return Icons.hourglass_empty;
+      case 'CONFIRMED':
+        return Icons.check_circle;
+      case 'PROCESSING':
+        return Icons.sync;
+      case 'SHIPPED':
+        return Icons.local_shipping_outlined;
+      case 'DELIVERED':
+        return Icons.local_shipping;
+      case 'CANCELLED':
+        return Icons.cancel;
+      default:
+        return Icons.help_outline;
     }
   }
 }

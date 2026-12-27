@@ -81,6 +81,33 @@ void main() {
       expect(office.isOwnerWarehouse, isFalse);
     });
 
+    test('OrderModel status helpers distinguish Pending vs CRM Confirmed states', () {
+      final pending = OrderModel.fromJson({'id': 1, 'status': 'PENDING'});
+      final confirmed = OrderModel.fromJson({'id': 2, 'status': 'CONFIRMED'});
+      final processing = OrderModel.fromJson({'id': 3, 'status': 'PROCESSING'});
+      final shipped = OrderModel.fromJson({'id': 4, 'status': 'SHIPPED'});
+      final delivered = OrderModel.fromJson({'id': 5, 'status': 'DELIVERED'});
+      final cancelled = OrderModel.fromJson({'id': 6, 'status': 'CANCELLED'});
+
+      expect(pending.isPending, isTrue);
+      expect(pending.isCrmConfirmed, isFalse);
+      expect(pending.displayStatus, 'Pending (CRM)');
+
+      expect(confirmed.isConfirmed, isTrue);
+      expect(confirmed.isCrmConfirmed, isTrue);
+      expect(confirmed.displayStatus, 'Confirmed (CRM)');
+
+      expect(processing.isProcessing, isTrue);
+      expect(processing.isCrmConfirmed, isTrue);
+      expect(shipped.isShipped, isTrue);
+      expect(shipped.isCrmConfirmed, isTrue);
+      expect(delivered.isDelivered, isTrue);
+      expect(delivered.isCrmConfirmed, isTrue);
+
+      expect(cancelled.isCancelled, isTrue);
+      expect(cancelled.isCrmConfirmed, isFalse);
+    });
+
     testWidgets('AppToast rapid consecutive calls do not throw', (tester) async {
       await tester.pumpWidget(
         GetMaterialApp(

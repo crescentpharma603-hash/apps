@@ -10,6 +10,7 @@ import '../../../../helpers/toast.dart';
 import 'model/pos_models.dart';
 // ✅ ADD THIS EXPLICIT IMPORT with alias to avoid conflict
 import '../../booking/presentation/model/order_model.dart' as api_models;
+import '../../orders/presentation/my_orders_screen.dart';
 import '../data/pos_invoice_pdf_service.dart';
 
 extension IterableExtension<T> on Iterable<T> {
@@ -841,6 +842,7 @@ class _PosScreenState extends State<PosScreen> {
       AppToast.success(
         '✅ Invoice ${order.orderNumber} submitted for approval!',
       );
+      getOrdersCountRx.fetchCount().catchError((_) {});
 
       await Future.delayed(const Duration(milliseconds: 300));
 
@@ -1169,6 +1171,26 @@ class _PosScreenState extends State<PosScreen> {
                         ),
                         const SizedBox(width: 8),
                         Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: () {
+                              Navigator.pop(ctx);
+                              _clearCart();
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => const MyOrdersScreen(),
+                                ),
+                              );
+                            },
+                            icon: const Icon(Icons.list_alt, size: 18),
+                            label: const Text('Orders'),
+                            style: OutlinedButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
                           child: ElevatedButton.icon(
                             onPressed: () {
                               Navigator.pop(ctx);
@@ -1367,6 +1389,37 @@ class _PosScreenState extends State<PosScreen> {
         backgroundColor: primaryColor,
         foregroundColor: Colors.white,
         actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 6),
+            child: TextButton.icon(
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const MyOrdersScreen()),
+              ),
+              icon: const Icon(
+                Icons.list_alt,
+                size: 16,
+                color: Colors.white,
+              ),
+              label: const Text(
+                'My Orders',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              style: TextButton.styleFrom(
+                backgroundColor: Colors.white.withValues(alpha: 0.16),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              ),
+            ),
+          ),
           Padding(
             padding: const EdgeInsets.only(right: 8),
             child: TextButton.icon(

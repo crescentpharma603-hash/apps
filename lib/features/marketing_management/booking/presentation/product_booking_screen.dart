@@ -383,6 +383,7 @@ class _ProductBookingScreenState extends State<ProductBookingScreen> {
       );
       _clearForm();
       getOrdersRx.fetchOrders(isBranchBooking: true);
+      getOrdersCountRx.fetchCount().catchError((_) {});
     } catch (e) {
       // Error already handled by handleErrorWithReturn
     } finally {

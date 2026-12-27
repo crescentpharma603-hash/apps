@@ -69,7 +69,7 @@ final class Endpoints {
   static String chatWebSocket(dynamic sessionId, String token) =>
       "wss://server-damlookserver-1b8v6u-6d24ec-62-84-177-235.sslip.io/ws/chat/$sessionId/?token=$token";
   static String createInvoice() => "/core/chats/invoices";
-  static String fcmToken() => "/auth/fcm-token/";
+  static String fcmToken() => "/api/auth/fcm-token/";
   static String broadcast() => "/public/broadcasts/";
 
   // Crescent Pharma Endpoints

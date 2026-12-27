@@ -8,6 +8,7 @@ import '../../../../../networks/rx_base.dart';
 import '../presentation/model/login_model.dart';
 import '../../../../../helpers/di.dart';
 import '../../../../../constants/app_constants.dart';
+import '../../../../../networks/firebase/firebase_notification_service.dart';
 
 class PostLoginRx extends RxResponseInt<LoginResponseModel> {
   PostLoginRx({required super.empty, required super.dataFetcher});
@@ -87,6 +88,9 @@ class PostLoginRx extends RxResponseInt<LoginResponseModel> {
 
           // Update Dio headers for subsequent API calls
           DioSingleton.instance.update(parsed.access!);
+
+          // Register device FCM token & connect order notification stream.
+          FirebaseNotificationService.startForAuthenticatedUser();
         }
 
         handleSuccessWithReturn(parsed);

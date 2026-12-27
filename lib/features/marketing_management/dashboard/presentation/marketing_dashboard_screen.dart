@@ -3,6 +3,7 @@ import 'package:flutter_easyloading/flutter_easyloading.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../../networks/dio/dio.dart';
+import '../../../../networks/firebase/firebase_notification_service.dart';
 import '../../../../provider/marketing_provider.dart';
 import '../../../../networks/api_acess.dart';
 import '../../../../common_wigdets/app_toast.dart';
@@ -11,6 +12,7 @@ import '../../../../constants/app_constants.dart';
 import '../../../../helpers/di.dart';
 import '../presentation/model/report_models.dart';
 import '../../pos/presentation/pos_screen.dart';
+import '../../orders/presentation/my_orders_screen.dart';
 import '../../tracking/presentation/gps_tracking_screen.dart';
 import '../../closing/presentation/monthly_closing_screen.dart';
 import '../../attendance/presentation/attendance_screen.dart';
@@ -56,6 +58,7 @@ class _MarketingDashboardScreenState extends State<MarketingDashboardScreen> {
     super.initState();
     _isSuperUser = _checkIsSuperUser();
     getLiveSalesRx.fetchSalesAndCommission();
+    getOrdersCountRx.fetchCount().catchError((_) {});
     // Warm up customer list cache right when dashboard opens.
     getCustomersRx.fetchCustomers(forceRefresh: true).catchError((_) {});
   }
@@ -106,6 +109,9 @@ class _MarketingDashboardScreenState extends State<MarketingDashboardScreen> {
     EasyLoading.show(status: 'Logging out...');
 
     try {
+      // Unregister device token & close order notification stream before clearing auth.
+      await FirebaseNotificationService.stopOnLogout();
+
       // 1. Clear GetStorage
       await appData.remove(kKeyAccessToken);
       await appData.remove('refresh_token');
@@ -208,6 +214,7 @@ class _MarketingDashboardScreenState extends State<MarketingDashboardScreen> {
   Widget _buildDashboardCard({
     required BuildContext context,
     required String title,
+    String? subtitle,
     required IconData icon,
     required Color color,
     required VoidCallback onTap,
@@ -242,6 +249,18 @@ class _MarketingDashboardScreenState extends State<MarketingDashboardScreen> {
               textAlign: TextAlign.center,
               style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
             ),
+            if (subtitle != null && subtitle.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              Text(
+                subtitle,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: color,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
           ],
         ),
       ),
@@ -297,6 +316,14 @@ class _MarketingDashboardScreenState extends State<MarketingDashboardScreen> {
             onTap: () {
               Navigator.pop(context);
               Navigator.push(context, MaterialPageRoute(builder: (_) => const PosScreen()));
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.list_alt, color: AppColors.primary),
+            title: const Text('My Orders'),
+            onTap: () {
+              Navigator.pop(context);
+              Navigator.push(context, MaterialPageRoute(builder: (_) => const MyOrdersScreen()));
             },
           ),
 
@@ -392,7 +419,10 @@ class _MarketingDashboardScreenState extends State<MarketingDashboardScreen> {
                 _isSuperUser = _checkIsSuperUser();
               });
             }
-            await getLiveSalesRx.fetchSalesAndCommission();
+            await Future.wait([
+              getLiveSalesRx.fetchSalesAndCommission(),
+              getOrdersCountRx.fetchCount().catchError((_) {}),
+            ]);
           },
           child: Consumer<MarketingProvider>(
             builder: (context, provider, child) {
@@ -496,6 +526,27 @@ class _MarketingDashboardScreenState extends State<MarketingDashboardScreen> {
                           icon: Icons.point_of_sale,
                           color: Colors.blue,
                           onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PosScreen())),
+                        ),
+                        StreamBuilder<int>(
+                          stream: getOrdersCountRx.getOrdersCount,
+                          builder: (context, countSnap) {
+                            final orderCount = countSnap.data;
+                            return _buildDashboardCard(
+                              context: context,
+                              title: 'My Orders',
+                              subtitle: orderCount != null
+                                  ? '$orderCount Orders'
+                                  : null,
+                              icon: Icons.list_alt,
+                              color: AppColors.primary,
+                              onTap: () => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => const MyOrdersScreen(),
+                                ),
+                              ),
+                            );
+                          },
                         ),
 
                         _buildDashboardCard(

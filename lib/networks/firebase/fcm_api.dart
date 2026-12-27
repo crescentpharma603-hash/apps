@@ -1,10 +1,9 @@
 import 'dart:io';
 import 'package:dio/dio.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import '../dio/dio.dart';
 import '../endpoints.dart';
-
-import 'package:firebase_messaging/firebase_messaging.dart';
 
 class FcmApi {
   static Future<void> sendToken(String token) async {
@@ -23,24 +22,32 @@ class FcmApi {
       if (kDebugMode) {
         print("Error sending FCM Token: $e");
       }
-      
-      // If the backend throws a 400 because the token already exists (but is unlinked),
-      // force delete the local token to get a brand new one and try again!
+
       if (e is DioException && e.response?.statusCode == 400) {
-        if (kDebugMode) {
-          print("Backend rejected token. Deleting local FCM token and retrying with a fresh one...");
-        }
         try {
           await FirebaseMessaging.instance.deleteToken();
-          String? newToken = await FirebaseMessaging.instance.getToken();
+          final String? newToken = await FirebaseMessaging.instance.getToken();
           if (newToken != null && newToken != token) {
-            await sendToken(newToken); // Recursive call with new token
+            await sendToken(newToken);
           }
         } catch (retryError) {
           if (kDebugMode) {
             print("Failed to retry token generation: $retryError");
           }
         }
+      }
+    }
+  }
+
+  static Future<void> removeToken(String token) async {
+    try {
+      await deleteHttp(
+        Endpoints.fcmToken(),
+        {"fcm_token": token},
+      );
+    } catch (e) {
+      if (kDebugMode) {
+        print("Error removing FCM Token: $e");
       }
     }
   }

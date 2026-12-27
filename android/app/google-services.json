@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "63812850371",
+    "project_id": "crescent-pharma-apps",
+    "storage_bucket": "crescent-pharma-apps.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:63812850371:android:aac5e17c5f10520058c876",
+        "android_client_info": {
+          "package_name": "com.example.marketing_apps"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBsjiBeGzDpLXswU24O3a5TtyaqNV8E4X8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

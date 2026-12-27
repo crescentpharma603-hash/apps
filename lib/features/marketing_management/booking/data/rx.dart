@@ -5,10 +5,85 @@ import '../../../../../networks/endpoints.dart';
 import '../../../../../networks/rx_base.dart';
 import '../presentation/model/order_model.dart';
 
+class OrdersPageResult {
+  final List<OrderModel> orders;
+  final int totalCount;
+  final int currentPage;
+  final int totalPages;
+  final bool hasNextPage;
+
+  const OrdersPageResult({
+    required this.orders,
+    required this.totalCount,
+    required this.currentPage,
+    required this.totalPages,
+    required this.hasNextPage,
+  });
+}
+
 class GetOrdersRx extends RxResponseInt<List<OrderModel>> {
   GetOrdersRx({required super.empty, required super.dataFetcher});
 
   ValueStream<List<OrderModel>> get getOrdersData => dataFetcher.stream;
+
+  Future<OrdersPageResult> fetchMyOrdersPage({
+    int page = 1,
+    int pageSize = 100,
+    String? status,
+  }) async {
+    final queryParams = <String>[
+      'page=$page',
+      'page_size=$pageSize',
+    ];
+    if (status != null && status.isNotEmpty) {
+      queryParams.add('status=$status');
+    }
+
+    final Response response = await getHttp(
+      '${Endpoints.myOrders()}?${queryParams.join('&')}',
+    );
+    if (response.statusCode != 200) {
+      throw Exception('Failed to load orders (${response.statusCode})');
+    }
+
+    final body = response.data;
+    List<dynamic> rawList = [];
+    int totalCount = 0;
+    int currentPage = page;
+    int totalPages = 1;
+    bool hasNextPage = false;
+
+    if (body is List) {
+      rawList = body;
+      totalCount = body.length;
+    } else if (body is Map) {
+      final list = body['results'] ?? body['data'];
+      if (list is List) rawList = list;
+      totalCount = (body['count'] is int)
+          ? body['count'] as int
+          : int.tryParse(body['count']?.toString() ?? '') ?? rawList.length;
+      currentPage = (body['current_page'] is int)
+          ? body['current_page'] as int
+          : int.tryParse(body['current_page']?.toString() ?? '') ?? page;
+      totalPages = (body['total_pages'] is int)
+          ? body['total_pages'] as int
+          : int.tryParse(body['total_pages']?.toString() ?? '') ?? 1;
+      hasNextPage = body['next'] != null || currentPage < totalPages;
+    }
+
+    final parsed = rawList
+        .whereType<Map>()
+        .map((e) => OrderModel.fromJson(Map<String, dynamic>.from(e)))
+        .toList();
+
+    return OrdersPageResult(
+      orders: parsed,
+      totalCount: totalCount,
+      currentPage: currentPage,
+      totalPages: totalPages,
+      hasNextPage: hasNextPage,
+    );
+  }
 
   Future<void> fetchOrders({String? status, String? paymentStatus, bool? isBranchBooking, String? startDate, String? endDate, int? page, int? pageSize}) async {
     try {
